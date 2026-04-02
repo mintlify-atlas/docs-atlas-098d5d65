@@ -1,0 +1,196 @@
+---
+title: "Signals"
+description: "Signals are reactive values that can be read, set, and animated. Every node property in Motion Canvas is a signal."
+---
+
+A **signal** is a reactive value wrapper. You can read its current value, update it, or animate it over time with a tween. When a signal's value changes, anything that depends on it is automatically invalidated and recalculated.
+
+## Creating signals
+
+### Primitive signals
+
+Use `createSignal()` for primitive types like numbers, strings, and booleans. Pass the initial value as the first argument:
+
+```ts
+import {createSignal} from '@motion-canvas/core';
+
+const radius = createSignal(1);
+```
+
+### Complex type signals
+
+Each complex type (such as `Vector2`, `Color`) has a static `createSignal()` method:
+
+```ts
+import {Vector2} from '@motion-canvas/core';
+
+const position = Vector2.createSignal(Vector2.up);
+```
+
+### Node property signals
+
+Every property on every node is already a signal. You can hold a reference to it directly:
+
+```tsx
+const circle = <Circle />;
+
+// circle.fill is a signal
+const fillSignal = circle.fill;
+```
+
+## Reading, setting, and tweening
+
+A signal is a function. The action it performs depends on how many arguments you pass:
+
+<Steps>
+  <Step title="Read the value — zero arguments">
+    ```ts
+    const value = signal();
+    ```
+  </Step>
+  <Step title="Set the value — one argument">
+    ```ts
+    signal(3);
+    ```
+    This immediately updates the value with no animation.
+  </Step>
+  <Step title="Tween the value — two arguments">
+    ```ts
+    yield* signal(2, 0.3);
+    ```
+    This animates the signal from its current value to `2` over `0.3` seconds. Must be used with `yield*` inside a generator.
+  </Step>
+</Steps>
+
+## Computed signals
+
+Instead of a value, you can pass a **function** to `createSignal`. The function is called to compute the value on demand:
+
+```ts
+const radius = createSignal(1);
+const area = createSignal(() => Math.PI * radius() * radius());
+
+console.log(area()); // 3.141592653589793
+radius(2);
+console.log(area()); // 12.566370614359172
+```
+
+Here, `area` reads `radius()` inside its computation. Motion Canvas tracks that dependency automatically — when `radius` changes, `area` knows it needs to recompute.
+
+## Laziness, caching, and dependency tracking
+
+Signals have three important behaviors. To illustrate all three, consider:
+
+```ts
+const radius = createSignal(1);
+const area = createSignal(() => {
+  console.log('area recalculated!');
+  return Math.PI * radius() * radius();
+});
+
+area(); // logs: area recalculated!
+area(); // (no log — cached)
+radius(2);
+area(); // logs: area recalculated!
+radius(3);
+radius(4);
+area(); // logs: area recalculated! (only once despite two radius changes)
+```
+
+<AccordionGroup>
+  <Accordion title="Laziness">
+    Signals are only computed when their value is requested. Setting `radius` does not immediately recompute `area` — the recalculation only happens on the next call to `area()`.
+  </Accordion>
+  <Accordion title="Caching">
+    Once computed, the value is cached and returned on subsequent reads without recomputing. This makes signals efficient for expensive calculations — Motion Canvas uses this internally for transform matrices.
+  </Accordion>
+  <Accordion title="Dependency tracking">
+    When a computed signal runs its function, it records which other signals it reads. When any of those dependencies change, the cache is invalidated. The signal will recompute on the next read, not immediately.
+  </Accordion>
+</AccordionGroup>
+
+## The `DEFAULT` symbol
+
+Every signal remembers the initial value it was created with. You can reset it to that initial value at any time using the `DEFAULT` symbol:
+
+```ts
+import {DEFAULT, createSignal} from '@motion-canvas/core';
+
+const signal = createSignal(3); // initial value: 3
+signal(2);
+signal(); // 2
+
+signal(DEFAULT);
+signal(); // 3 — reset to initial
+```
+
+You can also tween back to the default value:
+
+```ts
+yield* signal(DEFAULT, 2);
+```
+
+This is especially useful with node properties. For example, if you override `lineHeight` on a text node:
+
+```tsx
+const text = createRef<Txt>();
+view.add(
+  <Txt lineHeight={'150%'} ref={text}>
+    Hello world!
+  </Txt>,
+);
+```
+
+You can reset it back to the inherited default later:
+
+```ts
+text().lineHeight(DEFAULT);
+```
+
+## Node properties as signals
+
+Because every node property is a signal, you can use computed signals to build scenes that update automatically when data changes.
+
+In the example below, `radius` is a standalone signal. The circle's `size` and the label's `text` are both computed from it. Animating `radius` drives the entire scene:
+
+```tsx
+import {makeScene2D, Circle, Txt} from '@motion-canvas/2d';
+import {createSignal} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const radius = createSignal(80);
+
+  view.add(
+    <>
+      <Circle
+        size={() => radius() * 2}
+        fill="#e13238"
+      />
+      <Txt
+        text={() => `r = ${radius().toFixed(0)}`}
+        fill="white"
+        y={-150}
+      />
+    </>,
+  );
+
+  // Animating radius drives both nodes automatically
+  yield* radius(160, 2).to(80, 2);
+});
+```
+
+## Chaining tweens with `.to()`
+
+Property tweens return an object with a `.to()` method, letting you chain multiple animations together:
+
+```ts
+yield* radius(4, 2).to(3, 2);
+```
+
+This animates `radius` to `4` over 2 seconds, then to `3` over the next 2 seconds, in one continuous sequence.
+
+## What's next
+
+- [Animation flow](/concepts/flow) — Combine signals and tweens with `all`, `chain`, and other flow utilities.
+- [Tweening](/concepts/tweening) — Explore easing functions, springs, and the `tween()` primitive.
+- [API reference: signals](/api/core/signals) — Full API reference for all signal types and utilities.

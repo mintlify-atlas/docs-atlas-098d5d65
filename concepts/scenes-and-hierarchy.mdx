@@ -1,0 +1,188 @@
+---
+title: "Scenes and hierarchy"
+description: "Understand how Motion Canvas scenes work, how nodes are organized in a tree, and how to build multi-scene projects."
+---
+
+A **scene** is the fundamental unit of a Motion Canvas animation. Each scene is a generator function that describes what appears on screen and how it animates. Scenes are organized as a tree of nodes, and multiple scenes can be chained together to form a full project.
+
+## Defining a scene
+
+Use `makeScene2D` from `@motion-canvas/2d` to define a scene. It wraps a generator function and gives it access to the scene `view` — the root node that everything is rendered into.
+
+```tsx
+import {makeScene2D} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  // Add nodes and yield animations here
+});
+```
+
+The generator function receives the `view` argument, which represents the root of the scene's node tree. You add content to the scene by calling `view.add()`.
+
+## The node tree
+
+Scenes are collections of nodes organized in a **tree hierarchy**, with `view` at the root. This is similar to the Document Object Model used in HTML.
+
+```tsx
+view.add(
+  <>
+    <Circle />
+    <Layout>
+      <Rect />
+      <Txt>Hi</Txt>
+    </Layout>
+  </>,
+);
+```
+
+The tree structure for the above code looks like this:
+
+```
+view
+├── Circle
+└── Layout
+    ├── Rect
+    └── Txt "Hi"
+```
+
+Each node is an instance of a class that extends the base `Node` class. The `children` and `parent` properties let you traverse the tree at runtime.
+
+## Using JSX
+
+Motion Canvas uses a custom JSX runtime to make scene code more readable. JSX tags map directly to node instances — there is no virtual DOM or reconciliation. These two snippets are equivalent:
+
+<CodeGroup>
+
+```tsx JSX
+view.add(
+  <>
+    <Circle />
+    <Layout>
+      <Rect />
+      <Txt>Hi</Txt>
+    </Layout>
+  </>,
+);
+```
+
+```tsx No JSX
+view.add([
+  new Circle({}),
+  new Layout({
+    children: [
+      new Rect({}),
+      new Txt({text: 'Hi'}),
+    ],
+  }),
+]);
+```
+
+</CodeGroup>
+
+<Note>
+Motion Canvas uses JSX syntax but does **not** use React. There is no virtual DOM, no component lifecycle, and no reconciliation step.
+</Note>
+
+## References with `createRef`
+
+To animate a node after adding it to the scene, you need a reference to it. Use `createRef` to create a typed ref, then pass it to the node via the `ref` prop.
+
+```tsx
+import {makeScene2D, Circle} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const circle = createRef<Circle>();
+
+  view.add(
+    <Circle ref={circle} x={-300} width={140} height={140} fill="#e13238" />,
+  );
+
+  // Access the node via circle()
+  yield* circle().position.x(300, 1);
+});
+```
+
+`createRef<T>()` returns a signal-like accessor. Call it as a function — `circle()` — to get the node instance.
+
+## Modifying the hierarchy at runtime
+
+After a hierarchy is created, you can add, remove, and rearrange nodes at any time using the following methods on any `Node` instance:
+
+<AccordionGroup>
+  <Accordion title="add / insert">
+    `node.add(...children)` appends nodes as children. `node.insert(child, index)` inserts at a specific position.
+  </Accordion>
+  <Accordion title="remove / removeChildren">
+    `node.remove()` detaches a node from its parent. `node.removeChildren()` removes all children at once.
+  </Accordion>
+  <Accordion title="reparent">
+    `node.reparent(newParent)` moves the node to a different parent while preserving its world-space transform.
+  </Accordion>
+  <Accordion title="moveUp / moveDown / moveToTop / moveToBottom / moveTo / moveAbove / moveBelow">
+    These methods reorder a node within its parent's children list, which controls draw order.
+  </Accordion>
+</AccordionGroup>
+
+## Querying the hierarchy
+
+Use `findAll`, `findFirst`, `findLast`, and `findAncestor` to search the tree. Each method accepts a **predicate** — a function that returns `true` for matching nodes.
+
+```tsx
+import {makeScene2D, Layout, Txt, Circle, Rect, is} from '@motion-canvas/2d';
+import {all} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Layout layout gap={20} alignItems={'center'}>
+      <Txt fill={'white'}>Example</Txt>
+      <Rect fill={'#f3303f'} padding={20} gap={20}>
+        <Txt fill={'white'}>42</Txt>
+        <Circle size={60} fill={'#FFC66D'} />
+        <Txt fill={'white'}>!!!</Txt>
+      </Rect>
+    </Layout>,
+  );
+
+  // Find all Txt nodes anywhere in the tree
+  const texts = view.findAll(is(Txt));
+
+  yield* all(...texts.map(text => text.fill('#FFC66D', 1).back(1)));
+});
+```
+
+The `is(Type)` helper from `@motion-canvas/2d` creates a predicate that matches nodes of the given type. You can also write predicates manually:
+
+```ts
+// Find all nodes with a scale.x greater than 1
+const wideNodes = view.findAll(node => node.scale.x() > 1);
+
+// Query only direct children
+const textChildren = someParent.children().filter(is(Txt));
+```
+
+## Multi-scene projects with `makeProject`
+
+A project ties multiple scenes together in sequence. Create one in `src/project.ts`:
+
+```ts
+import {makeProject} from '@motion-canvas/core';
+import firstScene from './scenes/firstScene?scene';
+import secondScene from './scenes/secondScene?scene';
+
+export default makeProject({
+  scenes: [firstScene, secondScene],
+});
+```
+
+Scenes play back-to-back in the order listed. Use [transitions](/concepts/transitions) to customize how one scene leads into the next.
+
+<Tip>
+Each scene file must use the `?scene` query parameter when imported into the project file. This is handled by the Motion Canvas Vite plugin.
+</Tip>
+
+## What's next
+
+- [Signals](/concepts/signals) — Understand how node properties are reactive values you can animate.
+- [Animation flow](/concepts/flow) — Learn how to sequence, parallelize, and loop animations.
+- [2D components](/components/overview) — Explore all built-in shapes, text, and media nodes.

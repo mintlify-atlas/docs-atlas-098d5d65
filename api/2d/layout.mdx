@@ -1,0 +1,316 @@
+---
+title: "Layout"
+description: "Flexbox-inspired automatic layout system for the @motion-canvas/2d package."
+keywords: ["layout", "flexbox", "direction", "alignItems", "justifyContent", "gap", "padding", "View2D"]
+---
+
+The `Layout` component brings a flexbox-inspired layout engine to Motion Canvas. When layout mode is enabled, child nodes are positioned automatically based on their sizes and the container's alignment rules — no manual coordinate math required.
+
+<Note>
+  `Layout` is the base class for `Shape`, and therefore for all shape components. Any shape can accept layout props. You only need to import `Layout` directly when you want a container that has no visible fill or stroke.
+</Note>
+
+## Enabling layout
+
+Layout mode is **opt-in**. Set `layout` to `true` (or any valid `LayoutMode`) to activate it:
+
+```tsx
+import {Layout, Rect, Txt, makeScene2D} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Layout layout direction={'row'} gap={24} alignItems={'center'}>
+      <Rect width={80} height={80} fill={'lightseagreen'} />
+      <Txt fill={'white'} fontSize={32}>Hello!</Txt>
+    </Layout>
+  );
+});
+```
+
+<Tip>
+  Setting `layout` on a parent does not automatically enable it on children. Each `Layout` node opts in independently. Children that don't set `layout` are treated as absolute-positioned items within the flex container.
+</Tip>
+
+---
+
+## View2D — the root container
+
+`View2D` is the root node passed to every scene function. It is a `Layout` node with its size set to the project's output dimensions and layout enabled by default.
+
+```tsx
+export default makeScene2D(function* (view) {
+  // `view` is a View2D instance.
+  // It behaves like a full-screen Layout container.
+  view.add(/* ... */);
+});
+```
+
+You can set layout props directly on `view`:
+
+```tsx
+export default makeScene2D(function* (view) {
+  view.direction('column');
+  view.gap(16);
+  view.alignItems('center');
+  view.justifyContent('center');
+});
+```
+
+---
+
+## Layout props reference
+
+<ParamField path="layout" type="LayoutMode" default="null">
+  Enables flex layout for this node. Pass `true` to use the default block-level flex container, or a specific `LayoutMode` value. When `null` (default), children are positioned manually.
+</ParamField>
+
+### Sizing
+
+<ParamField path="width" type="SignalValue<Length>" default="null">
+  Explicit width. Accepts pixels (`200`), percentages (`'50%'`), or `null` (size from content).
+</ParamField>
+<ParamField path="height" type="SignalValue<Length>" default="null">
+  Explicit height.
+</ParamField>
+<ParamField path="size" type="SignalValue<PossibleVector2<Length>>">
+  Shorthand for setting both `width` and `height` at once.
+</ParamField>
+<ParamField path="maxWidth" type="SignalValue<LengthLimit>">
+  Maximum width constraint.
+</ParamField>
+<ParamField path="maxHeight" type="SignalValue<LengthLimit>">
+  Maximum height constraint.
+</ParamField>
+<ParamField path="minWidth" type="SignalValue<LengthLimit>">
+  Minimum width constraint.
+</ParamField>
+<ParamField path="minHeight" type="SignalValue<LengthLimit>">
+  Minimum height constraint.
+</ParamField>
+<ParamField path="ratio" type="SignalValue<number>">
+  Aspect ratio (width / height). Constrain one dimension while the other is automatic.
+</ParamField>
+
+### Flex container
+
+<ParamField path="direction" type="SignalValue<FlexDirection>" default="'row'">
+  Main axis direction: `'row'`, `'row-reverse'`, `'column'`, or `'column-reverse'`.
+</ParamField>
+<ParamField path="wrap" type="SignalValue<FlexWrap>" default="'nowrap'">
+  Wrapping behavior: `'nowrap'`, `'wrap'`, or `'wrap-reverse'`.
+</ParamField>
+<ParamField path="justifyContent" type="SignalValue<FlexContent>" default="'normal'">
+  Alignment along the main axis. Accepts standard CSS values: `'center'`, `'flex-start'`, `'flex-end'`, `'space-between'`, `'space-around'`, `'space-evenly'`.
+</ParamField>
+<ParamField path="alignItems" type="SignalValue<FlexItems>" default="'normal'">
+  Cross-axis alignment of all children: `'center'`, `'flex-start'`, `'flex-end'`, `'stretch'`, `'baseline'`.
+</ParamField>
+<ParamField path="alignContent" type="SignalValue<FlexContent>">
+  Alignment of multiple flex lines (when wrapping is enabled).
+</ParamField>
+<ParamField path="gap" type="SignalValue<PossibleVector2<Length>>">
+  Gap between children on both axes. A single number applies to both; a `[column, row]` tuple sets them independently.
+</ParamField>
+<ParamField path="columnGap" type="SignalValue<Length>">
+  Gap between columns.
+</ParamField>
+<ParamField path="rowGap" type="SignalValue<Length>">
+  Gap between rows.
+</ParamField>
+
+### Flex item
+
+<ParamField path="grow" type="SignalValue<number>" default="0">
+  Flex grow factor. A child with `grow={1}` takes up remaining space along the main axis.
+</ParamField>
+<ParamField path="shrink" type="SignalValue<number>" default="1">
+  Flex shrink factor. Controls how much this item shrinks relative to siblings when there is not enough space.
+</ParamField>
+<ParamField path="basis" type="SignalValue<FlexBasis>" default="'auto'">
+  Initial main-axis size before grow/shrink is applied.
+</ParamField>
+<ParamField path="alignSelf" type="SignalValue<FlexItems>">
+  Override `alignItems` for this specific child.
+</ParamField>
+
+### Spacing
+
+<ParamField path="margin" type="SignalValue<PossibleSpacing>" default="0">
+  Outer spacing. A number applies to all sides; an array of 1–4 numbers maps to CSS shorthand order (top, right, bottom, left).
+</ParamField>
+<ParamField path="marginTop" type="SignalValue<number>" default="0">
+  Top margin.
+</ParamField>
+<ParamField path="marginBottom" type="SignalValue<number>" default="0">
+  Bottom margin.
+</ParamField>
+<ParamField path="marginLeft" type="SignalValue<number>" default="0">
+  Left margin.
+</ParamField>
+<ParamField path="marginRight" type="SignalValue<number>" default="0">
+  Right margin.
+</ParamField>
+<ParamField path="padding" type="SignalValue<PossibleSpacing>" default="0">
+  Inner spacing between the container border and its children.
+</ParamField>
+<ParamField path="paddingTop" type="SignalValue<number>" default="0">
+  Top padding.
+</ParamField>
+<ParamField path="paddingBottom" type="SignalValue<number>" default="0">
+  Bottom padding.
+</ParamField>
+<ParamField path="paddingLeft" type="SignalValue<number>" default="0">
+  Left padding.
+</ParamField>
+<ParamField path="paddingRight" type="SignalValue<number>" default="0">
+  Right padding.
+</ParamField>
+
+### Offset & anchor
+
+<ParamField path="offset" type="SignalValue<PossibleVector2>" default="[0, 0]">
+  Pivot point offset, where `[0, 0]` is center, `[-1, -1]` is top-left, and `[1, 1]` is bottom-right.
+</ParamField>
+
+Layout also provides position shortcuts that account for the node's bounding box:
+
+<ParamField path="middle" type="SignalValue<PossibleVector2>">
+  Position the node so its center lands at the given point.
+</ParamField>
+<ParamField path="top" type="SignalValue<PossibleVector2>">
+  Position the node so its top edge lands at the given point.
+</ParamField>
+<ParamField path="bottom" type="SignalValue<PossibleVector2>">
+  Position the node so its bottom edge lands at the given point.
+</ParamField>
+<ParamField path="left" type="SignalValue<PossibleVector2>">
+  Position the node so its left edge lands at the given point.
+</ParamField>
+<ParamField path="right" type="SignalValue<PossibleVector2>">
+  Position the node so its right edge lands at the given point.
+</ParamField>
+
+### Typography
+
+These props are inherited by `Txt` children inside the layout tree.
+
+<ParamField path="fontFamily" type="SignalValue<string>">
+  CSS font family string.
+</ParamField>
+<ParamField path="fontSize" type="SignalValue<number>">
+  Font size in pixels.
+</ParamField>
+<ParamField path="fontStyle" type="SignalValue<string>">
+  CSS font style, e.g. `'italic'`.
+</ParamField>
+<ParamField path="fontWeight" type="SignalValue<number>">
+  CSS font weight, e.g. `400`, `700`.
+</ParamField>
+<ParamField path="lineHeight" type="SignalValue<Length>">
+  Line height in pixels or as a unitless multiplier.
+</ParamField>
+<ParamField path="letterSpacing" type="SignalValue<number>">
+  Letter spacing in pixels.
+</ParamField>
+<ParamField path="textWrap" type="SignalValue<TextWrap>">
+  Text wrapping: `true`, `false`, `'pre'`.
+</ParamField>
+<ParamField path="textAlign" type="SignalValue<CanvasTextAlign>">
+  Horizontal text alignment: `'left'`, `'center'`, `'right'`, `'start'`, `'end'`.
+</ParamField>
+
+---
+
+## Examples
+
+### Horizontal row with gap
+
+```tsx
+import {Layout, Rect, makeScene2D} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Layout layout direction={'row'} gap={16} alignItems={'center'}>
+      <Rect width={60} height={60} fill={'#e94560'} />
+      <Rect width={60} height={60} fill={'#0f3460'} />
+      <Rect width={60} height={60} fill={'#533483'} />
+    </Layout>
+  );
+});
+```
+
+### Centered column with padding
+
+```tsx
+import {Layout, Rect, Txt, makeScene2D} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Layout
+      layout
+      direction={'column'}
+      alignItems={'center'}
+      justifyContent={'center'}
+      gap={12}
+      padding={32}
+      fill={'#1a1a2e'}
+      width={400}
+    >
+      <Txt fill={'white'} fontSize={28} fontWeight={700}>Title</Txt>
+      <Txt fill={'#aaa'} fontSize={18}>Subtitle text goes here.</Txt>
+    </Layout>
+  );
+});
+```
+
+### Nested layouts
+
+Layouts can be nested to create complex grid-like structures:
+
+```tsx
+import {Layout, Rect, makeScene2D} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    // Outer column
+    <Layout layout direction={'column'} gap={16}>
+      {/* Row 1 */}
+      <Layout layout direction={'row'} gap={16}>
+        <Rect width={100} height={100} fill={'lightseagreen'} />
+        <Rect width={100} height={100} fill={'hotpink'} />
+      </Layout>
+      {/* Row 2 */}
+      <Layout layout direction={'row'} gap={16}>
+        <Rect width={100} height={100} fill={'gold'} />
+        <Rect width={100} height={100} grow={1} fill={'steelblue'} />
+      </Layout>
+    </Layout>
+  );
+});
+```
+
+### Animating layout props
+
+All layout props are signals and can be animated:
+
+```tsx
+import {Layout, Rect, makeScene2D} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const container = createRef<Layout>();
+  view.add(
+    <Layout ref={container} layout direction={'row'} gap={16}>
+      <Rect width={80} height={80} fill={'lightseagreen'} />
+      <Rect width={80} height={80} fill={'hotpink'} />
+    </Layout>
+  );
+
+  yield* container().gap(64, 1);
+  yield* container().direction('column', 0.5);
+});
+```
+
+<Warning>
+  Animating `direction` between `'row'` and `'column'` causes an instant layout change, not a smooth transition. Animate `gap` and `padding` instead for smooth effects.
+</Warning>

@@ -1,0 +1,183 @@
+---
+title: "Components overview"
+description: "An introduction to Motion Canvas 2D components: the JSX component model, the Node base class, common props, and a directory of all built-in components."
+---
+
+Every visual element in a Motion Canvas scene is a **component** — a TypeScript class that knows how to draw itself and expose its properties as reactive signals. This page explains the component model and lists every built-in component organised by category.
+
+## The component model
+
+### JSX syntax
+
+Components are instantiated with JSX. The scene generator function receives a `view` argument that is the root of the scene graph; everything added to `view` is rendered.
+
+```tsx
+import {makeScene2D, Rect, Circle} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Rect width={200} height={200} fill={'lightseagreen'} radius={16}>
+      <Circle size={80} fill={'white'} />
+    </Rect>,
+  );
+});
+```
+
+JSX children are added to the parent's children list in the order they appear. You can also add nodes imperatively:
+
+```tsx
+const rect = new Rect({width: 200, height: 200, fill: 'lightseagreen'});
+rect.add(new Circle({size: 80, fill: 'white'}));
+view.add(rect);
+```
+
+### Props as signals
+
+Every prop declared on a component is a **signal** — a reactive value that can be read, written, and animated.
+
+```tsx
+const circle = createRef<Circle>();
+view.add(<Circle ref={circle} size={100} fill={'lightseagreen'} />);
+
+// Read
+const currentSize = circle().size(); // → 100
+
+// Write immediately
+circle().fill('hotpink');
+
+// Animate over 1 second
+yield* circle().size(200, 1);
+```
+
+Signals can also hold reactive functions that are re-evaluated whenever their dependencies change:
+
+```tsx
+const progress = createSignal(0);
+
+view.add(
+  <Circle
+    size={() => progress() * 200}   // reacts to `progress`
+    opacity={() => progress()}
+  />,
+);
+
+yield* progress(1, 2); // both size and opacity animate together
+```
+
+See [Signals](/concepts/signals) for more detail.
+
+### Node hierarchy
+
+Components form a tree. A node's `position`, `rotation`, and `scale` are always expressed in the **local space of its parent**. Transformations compose as you nest nodes deeper.
+
+```tsx
+<Node position={[100, 0]} rotation={45}>
+  {/* this Rect is offset 50px right *within* the rotated parent */}
+  <Rect position={[50, 0]} size={100} fill={'white'} />
+</Node>
+```
+
+See [Scenes and hierarchy](/concepts/scenes-and-hierarchy) for a deeper discussion.
+
+### Refs
+
+Use `createRef` to hold a reference to a node so you can animate it after creation:
+
+```tsx
+import {createRef} from '@motion-canvas/core';
+
+const box = createRef<Rect>();
+view.add(<Rect ref={box} size={100} fill={'salmon'} />);
+
+yield* box().position([200, 0], 1);
+```
+
+---
+
+## The `Node` base class
+
+Every component ultimately extends `Node`. It provides the core transform and visibility properties shared by all components.
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `position` | `Vector2` | `[0, 0]` | Position in the parent's local space. Also accessible as `x` / `y`. |
+| `rotation` | `number` | `0` | Rotation in degrees. |
+| `scale` | `Vector2` | `[1, 1]` | Scale. Also accessible as `scaleX` / `scaleY`. |
+| `skew` | `Vector2` | `[0, 0]` | Skew in degrees. Also accessible as `skewX` / `skewY`. |
+| `opacity` | `number` | `1` | Opacity in the range `0–1`. Multiplied with the parent's opacity. |
+| `zIndex` | `number` | `0` | Render order among siblings. Higher values render on top. |
+| `filters` | `Filter[]` | `[]` | CSS-style canvas filters (blur, brightness, etc.). |
+| `shadowColor` | `Color` | transparent | Drop-shadow color. |
+| `shadowBlur` | `number` | `0` | Drop-shadow blur radius. |
+| `shadowOffset` | `Vector2` | `[0, 0]` | Drop-shadow offset. |
+| `cache` | `boolean` | `false` | Force this node and its children to be rendered to an off-screen canvas. |
+| `composite` | `boolean` | `false` | Treat this node as a compositing layer. |
+| `compositeOperation` | `GlobalCompositeOperation` | `'source-over'` | Canvas composite operation. |
+| `ref` | `ReferenceReceiver` | — | Attach a `createRef()` handle. |
+| `children` | `ComponentChildren` | — | Child nodes. |
+
+`Node` also exposes `absolutePosition`, `absoluteRotation`, and `absoluteScale` signals that operate in **world space**, and helper methods such as `add()`, `remove()`, `clone()`, `findAll()`, `save()` / `restore()`, and `applyState()`.
+
+---
+
+## Common layout and shape props
+
+Nodes that extend `Layout` (which includes all shape components) additionally expose:
+
+| Prop | Description |
+|---|---|
+| `width` / `height` | Explicit size. Accepts `number`, `'50%'`, or `null` (auto). |
+| `size` | Shorthand for `[width, height]`. |
+| `offset` | Origin offset relative to the node's size. `[-1,-1]` = top-left, `[1,1]` = bottom-right. |
+| `margin` / `padding` | Flexbox spacing. |
+| `layout` | Set to `true` to enable flexbox layout on this node's children. |
+| `direction` | Flex direction: `'row'` \| `'column'`. |
+| `gap` | Gap between flex children. |
+| `justifyContent` / `alignItems` | Standard flexbox alignment. |
+| `fontFamily` / `fontSize` / `fontWeight` | Font settings (inherited by children). |
+| `textAlign` / `lineHeight` / `letterSpacing` | Text layout. |
+| `clip` | Clip children to this node's bounding box. |
+
+Nodes that extend `Shape` further add:
+
+| Prop | Description |
+|---|---|
+| `fill` | Fill color or gradient. |
+| `stroke` | Stroke color or gradient. |
+| `lineWidth` | Stroke width in pixels. |
+| `lineJoin` | `'miter'` \| `'round'` \| `'bevel'`. |
+| `lineCap` | `'butt'` \| `'round'` \| `'square'`. |
+| `lineDash` | Dash pattern as `number[]`. |
+
+---
+
+## Built-in components by category
+
+<CardGroup cols={2}>
+  <Card title="Shapes" icon="shapes" href="/components/shapes">
+    `Circle`, `Rect`, `Line`, `Polygon`, `Ray`, `Grid`, `SVG`
+  </Card>
+  <Card title="Text and media" icon="image" href="/components/text-and-media">
+    `Txt`, `Img`, `Video`, `Latex`
+  </Card>
+  <Card title="Curves and paths" icon="bezier-curve" href="/components/curves-and-paths">
+    `Spline`, `Path`, `CubicBezier`, `QuadBezier`
+  </Card>
+  <Card title="Code blocks" icon="code" href="/components/code-blocks">
+    `Code` with syntax highlighting and animated diffs
+  </Card>
+  <Card title="Custom components" icon="puzzle-piece" href="/components/custom-components">
+    Extend `Node` or any built-in class to build reusable components
+  </Card>
+  <Card title="Layout" icon="table-columns" href="/api/2d/layout">
+    `Layout` — flexbox-based arrangement of children
+  </Card>
+</CardGroup>
+
+<Note>
+All components are exported from `@motion-canvas/2d`. Import them at the top of your scene file:
+
+```tsx
+import {Circle, Rect, Txt, Code} from '@motion-canvas/2d';
+```
+</Note>

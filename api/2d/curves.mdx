@@ -1,0 +1,381 @@
+---
+title: "Curves"
+description: "Reference for curve and path components in @motion-canvas/2d, including draw-on animation."
+keywords: ["curves", "paths", "spline", "bezier", "line", "draw-on", "start", "end", "animation"]
+---
+
+Curves are a family of components that define a drawable path. They all share the `Curve` base class, which provides the `start`/`end` signals used for draw-on animations, arrow support, and path traversal utilities.
+
+<Tip>
+  For a conceptual introduction see [Curves & Paths](/components/curves-and-paths).
+</Tip>
+
+---
+
+## Curve base class
+
+All curve components (`Line`, `Spline`, `Path`, `Circle` used as an arc, `Rect` used as a stroke, etc.) extend `Curve`, which itself extends `Shape`.
+
+### Draw-on animation
+
+The `start` and `end` signals define what portion of the curve is visible, as a value from `0` to `1`.
+
+- `end` defaults to `1` (fully visible). Animate it from `0` to `1` to draw the curve on screen.
+- `start` defaults to `0`. Animate it from `0` to `1` to erase the curve from the beginning.
+
+```tsx
+import {Line, makeScene2D} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const line = createRef<Line>();
+  view.add(
+    <Line
+      ref={line}
+      points={[[-300, 0], [0, -150], [300, 0]]}
+      stroke={'lightseagreen'}
+      lineWidth={6}
+      end={0}
+    />
+  );
+
+  // Draw on over 2 seconds
+  yield* line().end(1, 2);
+});
+```
+
+The same pattern works for any curve type:
+
+```tsx
+yield* path.end(1, 2);
+yield* spline.end(1, 1.5);
+yield* circle.end(1, 1);
+```
+
+### CurveProps reference
+
+<ParamField path="start" type="SignalValue<number>" default="0">
+  The percentage along the curve before which the path is hidden. `0` = curve start, `1` = curve end.
+</ParamField>
+<ParamField path="end" type="SignalValue<number>" default="1">
+  The percentage along the curve after which the path is hidden.
+</ParamField>
+<ParamField path="startOffset" type="SignalValue<number>" default="0">
+  A fixed pixel offset from the physical start of the curve. Use to trim a constant length.
+</ParamField>
+<ParamField path="endOffset" type="SignalValue<number>" default="0">
+  A fixed pixel offset from the physical end of the curve.
+</ParamField>
+<ParamField path="startArrow" type="SignalValue<boolean>" default="false">
+  Show an arrowhead at the `start` of the visible portion.
+</ParamField>
+<ParamField path="endArrow" type="SignalValue<boolean>" default="false">
+  Show an arrowhead at the `end` of the visible portion.
+</ParamField>
+<ParamField path="arrowSize" type="SignalValue<number>" default="24">
+  Size of the arrowhead in pixels.
+</ParamField>
+<ParamField path="closed" type="SignalValue<boolean>" default="false">
+  Connect the last point back to the first to close the path.
+</ParamField>
+
+---
+
+## Line
+
+A node for drawing polylines and closed polygons defined by an array of points.
+
+```tsx
+import {Line, makeScene2D} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Line
+      points={[
+        [-200, 100],
+        [0, -100],
+        [200, 100],
+      ]}
+      stroke={'white'}
+      lineWidth={6}
+      radius={20}
+      endArrow
+    />
+  );
+});
+```
+
+Points can be reactive signals:
+
+```tsx
+import {Line, makeScene2D} from '@motion-canvas/2d';
+import {createSignal} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const tip = createSignal(0);
+  view.add(
+    <Line
+      points={[[-150, 80], [150, 80], () => [tip(), -80]]}
+      stroke={'white'}
+      lineWidth={6}
+      closed
+    />
+  );
+
+  yield* tip(-150, 1).to(150, 1);
+});
+```
+
+<AccordionGroup>
+  <Accordion title="LineProps">
+    <ParamField path="points" type="SignalValue<SignalValue<PossibleVector2>[]>" required>
+      Array of `[x, y]` tuples or `Vector2` values defining the polyline vertices. Individual points can be reactive signals.
+    </ParamField>
+    <ParamField path="radius" type="SignalValue<number>" default="0">
+      Corner radius applied to each vertex, creating rounded joints.
+    </ParamField>
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Spline
+
+A smooth Bézier spline drawn through a set of knots. Handles are either calculated automatically or defined explicitly with `Knot` children.
+
+<CodeGroup>
+
+```tsx automatic-handles.tsx
+import {Spline, makeScene2D} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Spline
+      points={[[-300, 0], [-100, -200], [100, 0], [300, -200]]}
+      stroke={'white'}
+      lineWidth={4}
+      smoothness={0.4}
+    />
+  );
+});
+```
+
+```tsx knot-children.tsx
+import {Spline, Knot, makeScene2D} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Spline stroke={'white'} lineWidth={4}>
+      <Knot position={[-300, 0]} />
+      <Knot
+        position={[0, -150]}
+        startHandle={[-100, 100]}
+        endHandle={[100, 100]}
+      />
+      <Knot position={[300, 0]} />
+    </Spline>
+  );
+});
+```
+
+</CodeGroup>
+
+<AccordionGroup>
+  <Accordion title="SplineProps">
+    <ParamField path="points" type="SignalValue<SignalValue<PossibleVector2>[]>">
+      Array of knot positions with auto-calculated handles. Use `Knot` children for explicit handle control.
+    </ParamField>
+    <ParamField path="smoothness" type="SignalValue<number>" default="0.4">
+      Controls the smoothness of auto-calculated handles. `0` produces straight segments; `1` produces very rounded curves.
+    </ParamField>
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Knot
+
+A child node of `Spline` that represents a single knot point with explicit Bézier handles.
+
+```tsx
+<Knot
+  position={[0, 0]}
+  startHandle={[-100, 80]}
+  endHandle={[100, 80]}
+/>
+```
+
+<AccordionGroup>
+  <Accordion title="KnotProps">
+    <ParamField path="position" type="SignalValue<PossibleVector2>">
+      Position of the knot in the spline's local space (inherited from `NodeProps`).
+    </ParamField>
+    <ParamField path="startHandle" type="SignalValue<PossibleVector2>">
+      Position of the incoming Bézier handle, relative to the knot. Defaults to the mirror of `endHandle`.
+    </ParamField>
+    <ParamField path="endHandle" type="SignalValue<PossibleVector2>">
+      Position of the outgoing Bézier handle, relative to the knot. Defaults to the mirror of `startHandle`.
+    </ParamField>
+    <ParamField path="auto" type="SignalValue<PossibleKnotAuto>" default="0">
+      Blend factor (`0`–`1`) between the explicit handles and the auto-calculated handles. `1` means fully auto; `0` means fully explicit.
+    </ParamField>
+  </Accordion>
+</AccordionGroup>
+
+<Note>
+  When neither `startHandle` nor `endHandle` is provided, `auto` defaults to `1` (fully automatic smoothing).
+</Note>
+
+---
+
+## Path
+
+A node that renders an SVG path data string (`d` attribute syntax). Supports morph animations between two different path data values.
+
+```tsx
+import {Path, makeScene2D} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const path = createRef<Path>();
+  view.add(
+    <Path
+      ref={path}
+      data={'M -100 0 Q 0 -150 100 0 Q 0 150 -100 0 Z'}
+      fill={'hotpink'}
+      end={0}
+    />
+  );
+
+  // Draw on
+  yield* path().end(1, 1.5);
+  // Morph to a new shape
+  yield* path().data('M -100 -100 L 100 -100 L 100 100 L -100 100 Z', 1);
+});
+```
+
+<AccordionGroup>
+  <Accordion title="PathProps">
+    <ParamField path="data" type="SignalValue<string>" required>
+      SVG path data string. Animating this prop morphs the path between two shapes (point counts must match).
+    </ParamField>
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## CubicBezier
+
+A node for drawing a single cubic Bézier curve defined by four control points.
+
+```tsx
+import {CubicBezier, makeScene2D} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <CubicBezier
+      p0={[-200, 100]}
+      p1={[-100, -150]}
+      p2={[100, -150]}
+      p3={[200, 100]}
+      stroke={'white'}
+      lineWidth={4}
+    />
+  );
+});
+```
+
+<AccordionGroup>
+  <Accordion title="CubicBezierProps">
+    <ParamField path="p0" type="SignalValue<PossibleVector2>" required>
+      Start point.
+    </ParamField>
+    <ParamField path="p1" type="SignalValue<PossibleVector2>" required>
+      First control point.
+    </ParamField>
+    <ParamField path="p2" type="SignalValue<PossibleVector2>" required>
+      Second control point.
+    </ParamField>
+    <ParamField path="p3" type="SignalValue<PossibleVector2>" required>
+      End point.
+    </ParamField>
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## QuadBezier
+
+A node for drawing a single quadratic Bézier curve defined by three control points.
+
+```tsx
+import {QuadBezier, makeScene2D} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <QuadBezier
+      p0={[-200, 100]}
+      p1={[0, -150]}
+      p2={[200, 100]}
+      stroke={'lightseagreen'}
+      lineWidth={4}
+      endArrow
+    />
+  );
+});
+```
+
+<AccordionGroup>
+  <Accordion title="QuadBezierProps">
+    <ParamField path="p0" type="SignalValue<PossibleVector2>" required>
+      Start point.
+    </ParamField>
+    <ParamField path="p1" type="SignalValue<PossibleVector2>" required>
+      Control point.
+    </ParamField>
+    <ParamField path="p2" type="SignalValue<PossibleVector2>" required>
+      End point.
+    </ParamField>
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Draw-on pattern reference
+
+The draw-on animation pattern is the same for every curve type:
+
+```tsx
+// Draw a curve on screen over 2 seconds
+yield* myCurve.end(1, 2);
+
+// Erase it from the start over 1 second
+yield* myCurve.start(1, 1);
+
+// Draw on and simultaneously rotate
+yield* all(
+  myCurve.end(1, 1.5),
+  myCurve.rotation(360, 1.5),
+);
+
+// Use a custom timing function
+import {easeInOutCubic} from '@motion-canvas/core';
+yield* myCurve.end(1, 2, easeInOutCubic);
+```
+
+For arrows, combine `endArrow` with the draw-on pattern:
+
+```tsx
+<Line
+  points={[[-200, 0], [200, 0]]}
+  stroke={'white'}
+  lineWidth={4}
+  endArrow
+  end={0}
+/>
+
+// In the scene function:
+yield* line().end(1, 1);
+```
+
+See [Tweening](/concepts/tweening) for timing functions and [Signals](/concepts/signals) for reactive values.

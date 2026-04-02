@@ -1,0 +1,383 @@
+---
+title: "Scenes"
+description: "Functions for creating scenes and projects, and hooks for accessing runtime context."
+---
+
+Scenes are the top-level animation containers in Motion Canvas. A project is a collection of scenes played in order. This page documents the factory functions, runtime hooks, and utilities available inside scene generators.
+
+<Tip>
+For a conceptual overview, see [Scenes and Hierarchy](/concepts/scenes-and-hierarchy).
+</Tip>
+
+---
+
+## Creating scenes and projects
+
+### `makeScene2D`
+
+Create a 2D scene description from a generator function. The returned value is passed to `makeProject` in the `scenes` array.
+
+```ts
+function makeScene2D(
+  runner: (view: View2D) => ThreadGenerator,
+): DescriptionOf<Scene2D>
+```
+
+<ParamField path="runner" type="(view: View2D) => ThreadGenerator" required>
+  The generator function that drives the scene. Receives the root `View2D` node as its argument.
+</ParamField>
+
+<Note>
+`makeScene2D` is exported from `@motion-canvas/2d`, not `@motion-canvas/core`. See [Components](/api/2d/components) for the 2D package.
+</Note>
+
+```ts
+// src/scenes/example.tsx
+import {makeScene2D, Rect} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const rect = createRef<Rect>();
+
+  view.add(<Rect ref={rect} width={200} height={200} fill="#e13238" />);
+
+  yield* rect().scale(1.5, 1);
+});
+```
+
+---
+
+### `makeProject`
+
+Create a project configuration. The return value is the default export of your `project.ts` file.
+
+```ts
+function makeProject(settings: ProjectSettings): ProjectSettings
+```
+
+<ParamField path="settings" type="ProjectSettings" required>
+  Project configuration object.
+</ParamField>
+
+#### `ProjectSettings` fields
+
+<ParamField path="scenes" type="FullSceneDescription[]" required>
+  Ordered list of scenes. Import each with a `?scene` query: `import myScene from './myScene?scene'`.
+</ParamField>
+<ParamField path="name" type="string">
+  Display name for the project.
+</ParamField>
+<ParamField path="plugins" type="(Plugin | string)[]">
+  Editor and runtime plugins to include. String values are imported dynamically (excluded from production builds).
+</ParamField>
+<ParamField path="audio" type="string">
+  URL of an audio track to play alongside the animation.
+</ParamField>
+<ParamField path="variables" type="Record<string, unknown>">
+  Default values for project variables accessible via `useScene().variables`.
+</ParamField>
+<ParamField path="logger" type="Logger">
+  Custom logger instance.
+</ParamField>
+<ParamField path="experimentalFeatures" type="boolean" default="false">
+  Enable experimental features.
+</ParamField>
+
+```ts
+// project.ts
+import {makeProject} from '@motion-canvas/core';
+import introScene from './scenes/intro?scene';
+import outroScene from './scenes/outro?scene';
+
+export default makeProject({
+  scenes: [introScene, outroScene],
+  audio: '/audio/soundtrack.mp3',
+});
+```
+
+---
+
+## Runtime context hooks
+
+These functions must be called from within a scene generator (or a function called from one). They throw if used outside that context.
+
+### `useScene`
+
+Get a reference to the currently executing `Scene`.
+
+```ts
+function useScene(): Scene
+```
+
+```ts
+import {useScene} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const scene = useScene();
+  console.log(scene.name);           // scene name
+  console.log(scene.getRealSize());  // resolution-scaled size
+});
+```
+
+---
+
+### `useLogger`
+
+Get the logger associated with the current scene. Falls back to `console` if no scene is active.
+
+```ts
+function useLogger(): Logger | Console
+```
+
+```ts
+import {useLogger} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const logger = useLogger();
+  logger.info('Scene started');
+  logger.warn('Something is off');
+  logger.error('This is bad');
+});
+```
+
+---
+
+### `useThread`
+
+Get the currently executing `Thread`. Only available inside generator functions.
+
+```ts
+function useThread(): Thread
+```
+
+```ts
+import {useThread} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const thread = useThread();
+  console.log('current time:', thread.time());
+});
+```
+
+---
+
+### `useRandom`
+
+Get a seeded pseudo-random number generator. Without arguments, returns the scene's shared `Random` instance. With a seed, returns a new independent generator.
+
+```ts
+// Scene's shared PRNG
+function useRandom(): Random
+
+// New PRNG with custom seed
+function useRandom(seed: number, fixed?: boolean): Random
+```
+
+<ParamField path="seed" type="number">
+  Seed for the generator. When `fixed` is `false`, the seed is combined with the scene's own seed so that changing the scene seed still affects this generator.
+</ParamField>
+<ParamField path="fixed" type="boolean" default="true">
+  When `true` the seed is used as-is, giving a deterministic sequence regardless of the scene seed.
+</ParamField>
+
+```ts
+import {useRandom} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const rng = useRandom();
+
+  for (let i = 0; i < 10; i++) {
+    const x = rng.nextFloat(-400, 400);
+    const y = rng.nextFloat(-300, 300);
+    view.add(<Circle position={[x, y]} size={20} fill="white" />);
+  }
+});
+```
+
+---
+
+## Node references
+
+### `createRef`
+
+Create a mutable reference to a scene node. Pass the `ref` to a JSX element's `ref` prop; read it back by calling the reference as a function.
+
+```ts
+function createRef<T>(): Reference<T>
+```
+
+```ts
+interface Reference<T> extends ReferenceReceiver<T> {
+  (): T;                  // read current value
+  (reference: T): void;   // write (called automatically by JSX)
+}
+```
+
+<ParamField path="T" type="type parameter" required>
+  The type of node the reference will hold (e.g. `Rect`, `Circle`).
+</ParamField>
+
+```ts
+import {createRef} from '@motion-canvas/core';
+import {makeScene2D, Rect} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  const rect = createRef<Rect>();
+
+  view.add(
+    <Rect ref={rect} width={300} height={300} fill="#e13238" />,
+  );
+
+  yield* rect().rotation(360, 2);  // call ref() to access the node
+});
+```
+
+---
+
+### `makeRef`
+
+Assign a node reference into an existing object at a given key. Useful for building ref collections without a separate `createRef` call per item.
+
+```ts
+function makeRef<TObject, TKey extends keyof TObject>(
+  object: TObject,
+  key: TKey,
+): ReferenceReceiver<TObject[TKey]>
+```
+
+```ts
+import {makeRef} from '@motion-canvas/core';
+import {makeScene2D, Rect} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  const refs: {header: Rect; body: Rect} = {} as any;
+
+  view.add(
+    <>
+      <Rect ref={makeRef(refs, 'header')} width={400} height={60} fill="#333" />
+      <Rect ref={makeRef(refs, 'body')} width={400} height={300} fill="#555" />
+    </>,
+  );
+
+  yield* refs.header.opacity(0, 1);
+});
+```
+
+---
+
+### `createRefArray`
+
+Create a reference that collects multiple nodes into an array. Pass it to the `ref` prop of multiple elements; each element is appended in render order.
+
+```ts
+function createRefArray<T>(): ReferenceArray<T>
+// ReferenceArray<T> extends T[] & Reference<T>
+```
+
+```ts
+import {createRefArray, range} from '@motion-canvas/core';
+import {makeScene2D, Rect} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  const rects = createRefArray<Rect>();
+
+  view.add(
+    range(5).map(i => (
+      <Rect ref={rects} x={i * 80 - 160} width={60} height={60} fill="white" />
+    )),
+  );
+
+  // rects[0], rects[1], ... are now accessible
+  yield* all(...rects.map(r => r.opacity(0, 1)));
+});
+```
+
+---
+
+### `createRefMap`
+
+Create a reference that collects nodes into a `Map<string, Reference<T>>` by key.
+
+```ts
+function createRefMap<T>(): ReferenceMap<T>
+// ReferenceMap<T> extends Map<string, Reference<T>>
+```
+
+```ts
+import {createRefMap} from '@motion-canvas/core';
+import {makeScene2D, Rect} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  const nodes = createRefMap<Rect>();
+
+  view.add(
+    <>
+      <Rect ref={nodes('title')} width={300} height={60} fill="#e13238" />
+      <Rect ref={nodes('body')} width={300} height={200} fill="#333" />
+    </>,
+  );
+
+  yield* nodes('title').opacity(0, 1);
+});
+```
+
+---
+
+## Presentation
+
+### `beginSlide`
+
+Mark a named slide boundary for presentation mode. The scene pauses here and waits for the presenter to advance before continuing.
+
+```ts
+function* beginSlide(name: string): ThreadGenerator
+```
+
+<ParamField path="name" type="string" required>
+  A unique name for this slide within the scene. Displayed in the presenter UI.
+</ParamField>
+
+<Note>
+Slide names must be unique per scene. Duplicate names in the same scene produce a warning.
+</Note>
+
+```ts
+export default makeScene2D(function* (view) {
+  yield* title.opacity(1, 0.5);
+
+  yield* beginSlide('Show title');  // pause here in presentation mode
+
+  yield* subtitle.opacity(1, 0.5);
+
+  yield* beginSlide('Show subtitle');
+
+  yield* all(title.opacity(0, 0.5), subtitle.opacity(0, 0.5));
+});
+```
+
+---
+
+## Scene lifecycle
+
+### `finishScene`
+
+Mark the current scene as ready to transition out, even if the generator has not finished. The generator continues running — useful for performing cleanup or overlap animations during a transition.
+
+```ts
+function finishScene(): void
+```
+
+```ts
+import {finishScene, fadeTransition} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  // ... main animation ...
+
+  finishScene();         // allow next scene to start loading
+  yield* waitFor(0.3);   // keep this scene visible for 0.3s more
+});
+```
+
+<Tip>
+All built-in transition functions call `finishScene` internally. You only need to call it directly when writing custom transition logic. See [Transitions](/api/core/transitions).
+</Tip>

@@ -1,0 +1,178 @@
+---
+title: "Vite plugin"
+description: "Configuration reference for @motion-canvas/vite-plugin."
+keywords: ["vite", "plugin", "configuration", "project", "output", "bufferedAssets"]
+---
+
+The `@motion-canvas/vite-plugin` package integrates Motion Canvas with [Vite](https://vitejs.dev/). It serves the interactive editor during development and bundles your project for rendering or embedding.
+
+## Installation
+
+```bash
+npm install --save-dev @motion-canvas/vite-plugin
+```
+
+## Basic setup
+
+```ts vite.config.ts
+import {defineConfig} from 'vite';
+import motionCanvas from '@motion-canvas/vite-plugin';
+
+export default defineConfig({
+  plugins: [
+    motionCanvas(),
+  ],
+});
+```
+
+With the defaults, the plugin looks for a project file at `./src/project.ts` and writes rendered output to `./output`.
+
+---
+
+## Plugin options
+
+The default export accepts a configuration object:
+
+```ts
+motionCanvas(options?: MotionCanvasPluginConfig): Plugin[]
+```
+
+<ParamField path="project" type="string | string[]" default="'./src/project.ts'">
+  Path(s) to the project file(s). Accepts a single path, an array of paths, or a glob pattern. Each file must have a default export of a `Project` instance.
+
+  ```ts vite.config.ts
+  motionCanvas({
+    project: [
+      './src/intro.ts',
+      './src/outro.ts',
+    ],
+  })
+  ```
+</ParamField>
+
+<ParamField path="output" type="string" default="'./output'">
+  Directory where rendered frames and videos are written. Resolved relative to the Vite config file.
+</ParamField>
+
+<ParamField path="bufferedAssets" type="RegExp | false" default="/^$/">
+  A regular expression that matches asset URLs which should be loaded into memory before being streamed to the browser.
+
+  Streaming assets directly from disk can cause issues with applications that lock files (e.g., Adobe Audition locks audio files). Matching assets are buffered in memory, leaving the original files available for external editors.
+
+  Set to `false` to disable buffering entirely.
+
+  ```ts vite.config.ts
+  motionCanvas({
+    // Buffer all .wav and .mp3 files
+    bufferedAssets: /\.(wav|mp3)$/,
+  })
+  ```
+</ParamField>
+
+<ParamField path="editor" type="string" default="'@motion-canvas/ui'">
+  Import path for the editor UI package. Override this if you are using a custom fork of the editor.
+
+  The resolved path must contain:
+  - `editor.html` — HTML template
+  - `styles.css` — editor styles
+  - `main.js` — exports `editor` and `index` factory functions
+</ParamField>
+
+<ParamField path="proxy" type="boolean | CorsProxyPluginConfig" default="undefined">
+  Enable the CORS proxy for loading remote assets. Pass `true` to enable with defaults, or a `CorsProxyPluginConfig` object for custom options. The proxy is disabled by default.
+</ParamField>
+
+<ParamField path="buildForEditor" type="boolean">
+  When set to `true`, builds the project in a format suitable for the standalone editor rather than the standard output format.
+</ParamField>
+
+---
+
+## The `?scene` import suffix
+
+Motion Canvas uses a special Vite virtual import suffix `?scene` to register individual scene files with the project.
+
+```ts src/project.ts
+import {makeProject} from '@motion-canvas/core';
+import myScene from './scenes/myScene?scene';
+
+export default makeProject({
+  scenes: [myScene],
+});
+```
+
+The `?scene` suffix tells the plugin to wrap the module with the scene metadata needed by the editor and renderer. Without it, the export is treated as a plain module.
+
+<Note>
+  You do not need to add `?scene` when referencing a scene inside another scene. It is only required in the project file's `scenes` array.
+</Note>
+
+---
+
+## Full example
+
+```ts vite.config.ts
+import {defineConfig} from 'vite';
+import motionCanvas from '@motion-canvas/vite-plugin';
+
+export default defineConfig({
+  plugins: [
+    motionCanvas({
+      // Multiple project files
+      project: ['./src/intro.ts', './src/chapter1.ts'],
+      // Custom output directory
+      output: './dist/frames',
+      // Buffer audio files to avoid DAW conflicts
+      bufferedAssets: /\.(wav|mp3|ogg)$/,
+    }),
+  ],
+});
+```
+
+```ts src/intro.ts
+import {makeProject} from '@motion-canvas/core';
+import titleScene from './scenes/title?scene';
+import logoScene from './scenes/logo?scene';
+
+export default makeProject({
+  scenes: [logoScene, titleScene],
+});
+```
+
+---
+
+## Writing a custom plugin
+
+You can extend Motion Canvas with your own Vite plugin by implementing the `Plugin` interface from `@motion-canvas/vite-plugin`:
+
+```ts my-plugin.ts
+import type {Plugin} from '@motion-canvas/vite-plugin';
+import {PLUGIN_OPTIONS} from '@motion-canvas/vite-plugin';
+
+const myPlugin: Plugin = {
+  name: 'my-motion-canvas-plugin',
+  [PLUGIN_OPTIONS]: {
+    entryPoint: './src/my-runtime-plugin.ts',
+    async config(config) {
+      // Mutate or extend the PluginConfig
+      return config;
+    },
+  },
+};
+
+export default myPlugin;
+```
+
+Add it to your Vite config alongside the main plugin:
+
+```ts vite.config.ts
+import motionCanvas from '@motion-canvas/vite-plugin';
+import myPlugin from './my-plugin';
+
+export default defineConfig({
+  plugins: [
+    motionCanvas(),
+    myPlugin,
+  ],
+});
+```

@@ -1,0 +1,358 @@
+---
+title: "Authoring plugins"
+description: "Extend Motion Canvas at the runtime, editor, or server level by authoring your own plugin."
+---
+
+Plugins let you extend Motion Canvas beyond its built-in capabilities. Because
+Motion Canvas is split into two environments — a Vite development server running
+on Node.js and an editor running in the browser — there are three distinct
+extension points you can target:
+
+- **Runtime** — runs in the browser alongside your animation; hooks into the
+  `Player`, `Presenter`, and `Renderer` lifecycle.
+- **Editor** — also runs in the browser but extends the visual editor interface
+  (tabs, inspector panels, overlays).
+- **Server (Vite)** — runs on Node.js; extends the build pipeline and dev
+  server via the Vite plugin API.
+
+A single package can ship all three layers together, as the [FFmpeg
+exporter](https://github.com/motion-canvas/exporters/tree/main/packages/ffmpeg)
+demonstrates.
+
+---
+
+## The `Plugin` interface and `makePlugin()`
+
+The `Plugin` interface lives in `@motion-canvas/core` and describes every hook
+available to a runtime plugin:
+
+```ts
+interface Plugin {
+  /** Unique identifier. Duplicate names are silently ignored. */
+  name: string;
+
+  /** Modify project settings before the project is initialised. */
+  settings?(settings: ProjectSettings): ProjectSettings | void;
+
+  /** Receive the Project instance after initialisation. */
+  project?(project: Project): void;
+
+  /** Receive the Player instance after initialisation. */
+  player?(player: Player): void;
+
+  /** Receive the Presenter instance after initialisation. */
+  presenter?(presenter: Presenter): void;
+
+  /** Receive the Renderer instance after initialisation. */
+  renderer?(renderer: Renderer): void;
+
+  /** Return custom Exporter classes for the project. */
+  exporters?(project: Project): ExporterClass[];
+}
+```
+
+`makePlugin()` is a thin helper that wraps a `Plugin` object (or a factory
+function that returns one) into a zero-argument factory. You always export the
+result and call it when registering the plugin:
+
+```ts
+// Returns () => Plugin
+export default makePlugin({name: 'my-plugin'});
+
+// project.ts — you must call it
+plugins: [myPlugin()]
+```
+
+The factory form becomes important when you need to [pass options from the
+server layer](#passing-options-to-the-runtime).
+
+---
+
+## Three plugin types
+
+<Tabs>
+  <Tab title="Runtime">
+
+Runtime plugins hook into the browser-side animation engine. Create a file
+inside `src/` (or in a dedicated npm package if you intend to share it):
+
+<Steps>
+  <Step title="Create the plugin file">
+
+```ts title="src/plugin.ts"
+import {makePlugin} from '@motion-canvas/core';
+
+export default makePlugin({
+  name: 'motion-canvas-plugin-example',
+
+  // Called once the Player is ready
+  player(player) {
+    // Restart the animation every time the scene is recalculated
+    player.onRecalculated.subscribe(() => {
+      player.requestReset();
+      player.togglePlayback(true);
+    });
+  },
+});
+```
+
+`name` is the only required field. Every other hook is optional — implement
+only the ones you need.
+
+  </Step>
+  <Step title="Register the plugin in your project">
+
+```ts title="src/project.ts"
+import {makeProject} from '@motion-canvas/core';
+import myPlugin from './plugin';          // import the factory
+import example from './scenes/example?scene';
+
+export default makeProject({
+  scenes: [example],
+  plugins: [myPlugin()],  // call the factory here
+});
+```
+
+  </Step>
+</Steps>
+
+**Available hooks at a glance**
+
+| Hook | When it fires |
+|------|---------------|
+| `settings` | Before the project is initialised; lets you mutate `ProjectSettings`. |
+| `project` | Right after the `Project` instance is created. |
+| `player` | Right after the `Player` instance is created. |
+| `presenter` | Right after the `Presenter` instance is created. |
+| `renderer` | Right after the `Renderer` instance is created. |
+| `exporters` | On every render; return additional `ExporterClass` constructors. |
+
+  </Tab>
+  <Tab title="Editor">
+
+Editor plugins extend the runtime plugin with additional hooks for modifying
+the visual editor — adding sidebar tabs, inspector panels, and canvas overlays.
+They are built with [Preact](https://preactjs.com/) (the framework the editor
+itself uses) and imported from `@motion-canvas/ui`.
+
+<Warning>
+Editor plugins are experimental. The API may change between minor releases.
+</Warning>
+
+<Steps>
+  <Step title="Create the tab components">
+
+Because the editor uses Preact's JSX factory (not Motion Canvas's), each
+`.tsx` file that renders editor UI must opt in with a pragma comment:
+
+```tsx title="src/CustomTabConfig.tsx"
+/* @jsxImportSource preact */
+
+import {
+  Pane,
+  PhotoCamera,
+  PluginTabConfig,
+  PluginTabProps,
+  Separator,
+  Tab,
+} from '@motion-canvas/ui';
+
+// Rendered in the left navigation bar
+function TabComponent({tab}: PluginTabProps) {
+  return (
+    <Tab title="My Tab" id="custom-tab" tab={tab}>
+      <PhotoCamera />
+    </Tab>
+  );
+}
+
+// Rendered in the panel area when the tab is active
+function PaneComponent() {
+  return (
+    <Pane title="My Pane" id="custom-pane">
+      <Separator size={1} />
+      Hello <strong>World</strong>!
+    </Pane>
+  );
+}
+
+export const CustomTabConfig: PluginTabConfig = {
+  name: 'custom-tab',
+  tabComponent: TabComponent,
+  paneComponent: PaneComponent,
+};
+```
+
+  </Step>
+  <Step title="Wire the tab into an editor plugin">
+
+```ts title="src/plugin.ts"
+import {makeEditorPlugin} from '@motion-canvas/ui';
+import {CustomTabConfig} from './CustomTabConfig';
+
+export default makeEditorPlugin({
+  name: 'my-editor-plugin',
+  tabs: [CustomTabConfig],
+});
+```
+
+  </Step>
+  <Step title="Register the plugin in your project">
+
+```ts title="src/project.ts"
+import {makeProject} from '@motion-canvas/core';
+import myPlugin from './plugin';
+import example from './scenes/example?scene';
+
+export default makeProject({
+  scenes: [example],
+  plugins: [myPlugin()],
+});
+```
+
+  </Step>
+</Steps>
+
+<Tip>
+The `@motion-canvas/2d` package ships its own editor plugin that adds the
+inspector tab and the node-selection overlay. Browse its
+[source](https://github.com/motion-canvas/motion-canvas/blob/main/packages/2d/src/editor/index.ts)
+for a realistic reference implementation.
+</Tip>
+
+  </Tab>
+  <Tab title="Server (Vite)">
+
+A server plugin is a standard [Vite plugin](https://vitejs.dev/guide/api-plugin.html)
+with an optional `PLUGIN_OPTIONS` symbol provided by `@motion-canvas/vite-plugin`.
+It lives in the project root (not inside `src/`) because it runs on Node.js, not
+in the browser.
+
+<Steps>
+  <Step title="Create the Vite plugin file">
+
+```ts title="myVitePlugin.ts"
+import {Plugin, PLUGIN_OPTIONS} from '@motion-canvas/vite-plugin';
+
+export default function myVitePlugin(): Plugin {
+  return {
+    name: 'vite-plugin-motion-canvas-example',
+
+    // Standard Vite hook — add Express-style middleware
+    configureServer(server) {
+      server.middlewares.use('/my-plugin', (req, res) => {
+        res.end('Hello from my plugin!');
+      });
+    },
+
+    // Motion Canvas-specific options
+    [PLUGIN_OPTIONS]: {
+      // Path to the runtime plugin entry point (resolved from project.ts)
+      entryPoint: './src/plugin.ts',
+    },
+  };
+}
+```
+
+Setting `entryPoint` automatically injects the runtime plugin, so you no
+longer need to import it manually in `project.ts`.
+
+  </Step>
+  <Step title="Register the Vite plugin">
+
+```ts title="vite.config.ts"
+import {defineConfig} from 'vite';
+import motionCanvas from '@motion-canvas/vite-plugin';
+import myVitePlugin from './myVitePlugin';
+
+export default defineConfig({
+  plugins: [
+    motionCanvas(),
+    myVitePlugin(),
+  ],
+});
+```
+
+  </Step>
+  <Step title="Remove the manual import from project.ts">
+
+```diff title="src/project.ts"
+  import {makeProject} from '@motion-canvas/core';
+- import myPlugin from './plugin';
+  import example from './scenes/example?scene';
+
+  export default makeProject({
+    scenes: [example],
+-   plugins: [myPlugin()],
+  });
+```
+
+  </Step>
+</Steps>
+
+### Passing options to the runtime
+
+The server plugin can forward configuration to the runtime plugin via
+`runtimeConfig`:
+
+```ts title="myVitePlugin.ts"
+import {Plugin, PLUGIN_OPTIONS} from '@motion-canvas/vite-plugin';
+
+export default function myVitePlugin(): Plugin {
+  return {
+    name: 'vite-plugin-motion-canvas-example',
+    [PLUGIN_OPTIONS]: {
+      entryPoint: './src/plugin.ts',
+      runtimeConfig: () => ({
+        apiUrl: 'http://localhost:9001',
+      }),
+    },
+  };
+}
+```
+
+Update the runtime plugin to accept (and type) those options:
+
+```ts title="src/plugin.ts"
+import {makePlugin} from '@motion-canvas/core';
+
+interface MyPluginOptions {
+  apiUrl: string;
+}
+
+// makePlugin accepts a factory function when options are needed
+export default makePlugin((options?: MyPluginOptions) => {
+  console.log(options?.apiUrl); // 'http://localhost:9001'
+
+  return {
+    name: 'motion-canvas-plugin-example',
+    player(player) {
+      // ...
+    },
+  };
+});
+```
+
+  </Tab>
+</Tabs>
+
+---
+
+## Real-world example: the FFmpeg plugin
+
+The `@motion-canvas/ffmpeg` package is a production-grade plugin that ships all
+three layers:
+
+- **Runtime** (`client/index.ts`) — registers `FFmpegExporterClient` as a
+  custom `Exporter` via the `exporters` hook.
+- **Server** (`server/index.ts`) — a Vite plugin that spins up an
+  `FFmpegBridge` on the dev server and points the runtime at the client entry
+  point via `entryPoint`.
+
+The net result is that the editor gains a new export option that streams
+rendered frames to Node.js, which FFmpeg converts into a video file.
+
+Browse the source at
+[github.com/motion-canvas/exporters](https://github.com/motion-canvas/exporters/tree/main/packages/ffmpeg)
+and the [Vite plugin API reference](/api/vite-plugin) for every option exposed
+by `PLUGIN_OPTIONS`.

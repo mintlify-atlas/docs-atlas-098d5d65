@@ -1,0 +1,349 @@
+---
+title: "Custom components"
+description: "How to build reusable Motion Canvas 2D components by extending Node or an existing class, using signal decorators, and integrating with JSX."
+---
+
+Motion Canvas components are TypeScript classes. Any class that extends `Node` (or a subclass) can be used in JSX, animated, and composed like a built-in component. This page walks through the full process of building one.
+
+## Extending `Node`
+
+Start by picking a base class. The rule of thumb is to extend the class most similar to what you are building:
+
+| Base class | When to use |
+|---|---|
+| `Node` | No rendering of your own; you only add child nodes. |
+| `Layout` | You want flexbox layout for your children. |
+| `Shape` | You render a filled/stroked shape. |
+| `Rect` | You build on top of a rectangle (e.g. a card, badge). |
+| `Circle` | You build on top of a circle. |
+
+The `Switch` toggle below extends `Node` because it composes existing primitives rather than drawing anything directly:
+
+```tsx
+import {Node, NodeProps} from '@motion-canvas/2d';
+
+export class Switch extends Node {
+  // ...
+}
+```
+
+---
+
+## Defining props with decorators
+
+Props are declared as class properties decorated with `@signal()`. Each prop must also appear in a corresponding `Props` interface with `SignalValue<T>` wrapping.
+
+### `@signal()` and `@initial()`
+
+```tsx
+import {Node, NodeProps, signal, initial} from '@motion-canvas/2d';
+import {SignalValue, SimpleSignal} from '@motion-canvas/core';
+
+export interface SwitchProps extends NodeProps {
+  initialState?: SignalValue<boolean>;
+}
+
+export class Switch extends Node {
+  @initial(false)   // default value when prop is omitted
+  @signal()         // registers the property as a reactive signal
+  public declare readonly initialState: SimpleSignal<boolean, this>;
+}
+```
+
+`@initial()` sets the value that `signal.context.getInitial()` returns when the prop is not passed. `@signal()` wires the property to Motion Canvas's reactive system so it can be read, written, and tweened.
+
+### `@colorSignal()`
+
+For color-valued props, use `@colorSignal()`. It automatically parses hex strings, CSS color names, and `Color` objects into a `Color` instance:
+
+```tsx
+import {colorSignal} from '@motion-canvas/2d';
+import {Color, ColorSignal, PossibleColor, SignalValue} from '@motion-canvas/core';
+
+export interface SwitchProps extends NodeProps {
+  accent?: SignalValue<PossibleColor>;
+}
+
+export class Switch extends Node {
+  @initial('#68ABDF')
+  @colorSignal()
+  public declare readonly accent: ColorSignal<this>;
+}
+```
+
+The signal type is `ColorSignal<this>` instead of `SimpleSignal<Color, this>`. The `this` type parameter binds the signal to the class for chaining.
+
+### Required decorator order
+
+Always apply decorators in the order: `@initial()` → `@signal()` (or the specialised variant like `@colorSignal()`). Reversing them causes the initial value not to be respected.
+
+---
+
+## Building the component
+
+The constructor receives the merged props object. Call `super(props)` first, then build the node's visual tree by calling `this.add(...)`.
+
+```tsx
+export class Switch extends Node {
+  private readonly indicatorPosition = createSignal(0);
+  private readonly offColor = new Color('#242424');
+  private isOn: boolean;
+
+  private readonly indicator = createRef<Circle>();
+  private readonly container = createRef<Rect>();
+
+  public constructor(props?: SwitchProps) {
+    super(props);
+
+    this.isOn = this.initialState();
+    this.indicatorPosition(this.isOn ? 50 : -50);
+
+    this.add(
+      <Rect
+        ref={this.container}
+        fill={this.isOn ? this.accent() : this.offColor}
+        size={[200, 100]}
+        radius={100}
+      >
+        <Circle
+          ref={this.indicator}
+          x={() => this.indicatorPosition()}
+          size={[80, 80]}
+          fill={'white'}
+        />
+      </Rect>,
+    );
+  }
+}
+```
+
+Notice how `x` on the `Circle` is a reactive function — it reads `this.indicatorPosition()` and updates automatically whenever that signal changes.
+
+---
+
+## Adding animation methods
+
+Generator methods (functions marked with `*`) integrate with Motion Canvas's `yield*` system. They run inside coroutines and can call `yield*` themselves to await other animations:
+
+```tsx
+import {all, tween, easeInOutCubic, Color} from '@motion-canvas/core';
+
+export class Switch extends Node {
+  // ...
+
+  public *toggle(duration: number) {
+    yield* all(
+      tween(duration, value => {
+        const from = this.isOn ? this.accent() : this.offColor;
+        const to   = this.isOn ? this.offColor : this.accent();
+        this.container().fill(Color.lerp(from, to, easeInOutCubic(value)));
+      }),
+      tween(duration, value => {
+        const current = this.indicator().position().x;
+        this.indicatorPosition(
+          easeInOutCubic(value, current, this.isOn ? -50 : 50),
+        );
+      }),
+    );
+    this.isOn = !this.isOn;
+  }
+}
+```
+
+---
+
+## Complete example
+
+Here is the full `Switch` component:
+
+```tsx
+import {
+  Circle,
+  Node,
+  NodeProps,
+  Rect,
+  colorSignal,
+  initial,
+  signal,
+} from '@motion-canvas/2d';
+import {
+  Color,
+  ColorSignal,
+  PossibleColor,
+  SignalValue,
+  SimpleSignal,
+  all,
+  createRef,
+  createSignal,
+  easeInOutCubic,
+  tween,
+} from '@motion-canvas/core';
+
+export interface SwitchProps extends NodeProps {
+  initialState?: SignalValue<boolean>;
+  accent?: SignalValue<PossibleColor>;
+}
+
+export class Switch extends Node {
+  @initial(false)
+  @signal()
+  public declare readonly initialState: SimpleSignal<boolean, this>;
+
+  @initial('#68ABDF')
+  @colorSignal()
+  public declare readonly accent: ColorSignal<this>;
+
+  private isOn: boolean;
+  private readonly indicatorPosition = createSignal(0);
+  private readonly offColor = new Color('#242424');
+  private readonly indicator = createRef<Circle>();
+  private readonly container = createRef<Rect>();
+
+  public constructor(props?: SwitchProps) {
+    super(props);
+
+    this.isOn = this.initialState();
+    this.indicatorPosition(this.isOn ? 50 : -50);
+
+    this.add(
+      <Rect
+        ref={this.container}
+        fill={this.isOn ? this.accent() : this.offColor}
+        size={[200, 100]}
+        radius={100}
+      >
+        <Circle
+          ref={this.indicator}
+          x={() => this.indicatorPosition()}
+          size={[80, 80]}
+          fill={'white'}
+        />
+      </Rect>,
+    );
+  }
+
+  public *toggle(duration: number) {
+    yield* all(
+      tween(duration, value => {
+        const from = this.isOn ? this.accent() : this.offColor;
+        const to   = this.isOn ? this.offColor : this.accent();
+        this.container().fill(Color.lerp(from, to, easeInOutCubic(value)));
+      }),
+      tween(duration, value => {
+        const current = this.indicator().position().x;
+        this.indicatorPosition(
+          easeInOutCubic(value, current, this.isOn ? -50 : 50),
+        );
+      }),
+    );
+    this.isOn = !this.isOn;
+  }
+}
+```
+
+### Using the component in a scene
+
+```tsx
+import {makeScene2D} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+import {Switch} from './Switch';
+
+export default makeScene2D(function* (view) {
+  const toggle = createRef<Switch>();
+
+  view.add(
+    <Switch
+      ref={toggle}
+      initialState={false}
+      accent={'#e13238'}
+    />,
+  );
+
+  yield* toggle().toggle(0.6);
+  yield* toggle().toggle(0.6);
+});
+```
+
+---
+
+## Integrating with JSX
+
+JSX maps component names directly to their class constructors. There is no registration step — just import the class and use it in angle brackets:
+
+```tsx
+import {Switch} from './Switch';
+
+// These are identical:
+view.add(<Switch initialState={true} />);
+view.add(new Switch({initialState: true}));
+```
+
+TypeScript uses the `Props` interface for type checking. If your component does not have a `Props` interface, JSX will fall back to the constructor signature.
+
+---
+
+## Tips and patterns
+
+<AccordionGroup>
+  <Accordion title="Overriding default props in the constructor">
+    Pass static defaults before spreading `props` to ensure they can still be overridden by callers:
+
+    ```tsx
+    public constructor(props?: MyProps) {
+      super({
+        layout: true,          // always true unless caller overrides
+        direction: 'column',
+        ...props,
+      });
+    }
+    ```
+  </Accordion>
+  <Accordion title="Reactive children">
+    Pass a function as `children` to make the child list reactive:
+
+    ```tsx
+    this.add(() =>
+      this.items().map(item => <Rect fill={item.color} size={40} />)
+    );
+    ```
+  </Accordion>
+  <Accordion title="Extending a Shape for custom drawing">
+    Override `draw` and/or `getPath` if you need to render custom canvas geometry:
+
+    ```tsx
+    import {Shape, ShapeProps} from '@motion-canvas/2d';
+
+    export class DiamondShape extends Shape {
+      protected override getPath(): Path2D {
+        const path = new Path2D();
+        const {x, y} = this.computedSize().scale(0.5);
+        path.moveTo(0, -y);
+        path.lineTo(x, 0);
+        path.lineTo(0, y);
+        path.lineTo(-x, 0);
+        path.closePath();
+        return path;
+      }
+    }
+    ```
+  </Accordion>
+  <Accordion title="Cloning and snapshots">
+    Signal props declared with `@signal()` are automatically included when `node.clone()` or `node.snapshotClone()` is called. Mark internal signals as non-cloneable with `@cloneable(false)` if they should not be copied.
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Decorator reference
+
+| Decorator | Import | Description |
+|---|---|---|
+| `@signal()` | `@motion-canvas/2d` | Registers a `SimpleSignal` property. |
+| `@initial(value)` | `@motion-canvas/2d` | Sets the default value for a `@signal()`. |
+| `@colorSignal()` | `@motion-canvas/2d` | Like `@signal()` but parses values as `Color`. |
+| `@vector2Signal(name?)` | `@motion-canvas/2d` | Compound signal with `.x` / `.y` sub-signals. |
+| `@spacingSignal(name)` | `@motion-canvas/2d` | Compound signal for top/right/bottom/left spacing. |
+| `@computed()` | `@motion-canvas/2d` | Marks a method as a memoized computed value. |
+| `@cloneable(bool)` | `@motion-canvas/2d` | Controls whether the signal is copied during `clone()`. |
+| `@inspectable(bool)` | `@motion-canvas/2d` | Controls visibility in the Motion Canvas inspector. |
+| `@nodeName('Name')` | `@motion-canvas/2d` | Sets the display name shown in the inspector. |

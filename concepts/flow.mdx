@@ -1,0 +1,255 @@
+---
+title: "Animation flow"
+description: "Motion Canvas uses generator functions and a set of flow utilities to sequence, parallelize, and loop animations."
+---
+
+Motion Canvas describes animations with **generator functions**. A generator function can pause execution, yield control back to the runtime for a frame, and resume exactly where it left off. This makes it natural to express sequential and parallel animations as plain code.
+
+## Generator functions and `yield*`
+
+A generator function uses the `function*` syntax and the `yield` keyword:
+
+```ts
+function* example() {
+  yield 1;
+  yield 2;
+  yield 3;
+}
+```
+
+In Motion Canvas, `yield` means: "This frame is ready. Display it and come back." The runtime calls the generator once per frame to advance the animation.
+
+The `yield*` keyword **delegates** to another generator, running it to completion before continuing:
+
+```tsx
+import {createRef, ThreadGenerator} from '@motion-canvas/core';
+import {makeScene2D, Circle} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  const circle = createRef<Circle>();
+  view.add(<Circle ref={circle} width={100} height={100} />);
+
+  yield* flicker(circle());
+});
+
+function* flicker(circle: Circle): ThreadGenerator {
+  circle.fill('red');
+  yield;
+  circle.fill('blue');
+  yield;
+  circle.fill('red');
+  yield;
+}
+```
+
+Tween calls like `circle().fill('#e6a700', 1)` also return generators. Using `yield*` on them plays the tween out before the next line runs.
+
+## Flow functions
+
+Flow functions take one or more generator tasks and combine them. Import them from `@motion-canvas/core`.
+
+### `all`
+
+Run all tasks **concurrently** and wait for all of them to finish.
+
+```ts
+// Starts at 0s, finishes at 2s (the longer of the two)
+yield* all(
+  rect.fill('#ff0000', 2),
+  rect.opacity(1, 1),
+);
+```
+
+### `any`
+
+Run all tasks **concurrently** and wait for the **first** one to finish. Any still-running tasks continue in the background.
+
+```ts
+// Starts at 0s, finishes at 1s (the shorter of the two)
+yield* any(
+  rect.fill('#ff0000', 2),
+  rect.opacity(1, 1),
+);
+```
+
+### `chain`
+
+Run tasks **one after another** (sequentially). The main use case is passing a sequence as a single unit to another flow function.
+
+```ts
+// Runs fill (2s), then opacity (1s) — total 3s
+yield* chain(
+  rect.fill('#ff0000', 2),
+  rect.opacity(1, 1),
+);
+
+// Equivalent inline form:
+yield* rect.fill('#ff0000', 2);
+yield* rect.opacity(1, 1);
+```
+
+`chain` is most useful when you need to pass a sequential animation into `all` or `sequence`:
+
+```ts
+yield* all(
+  rect.radius(20, 3),
+  chain(
+    rect.fill('#ff0000', 2),
+    rect.opacity(1, 1),
+  ),
+);
+```
+
+### `sequence`
+
+Start tasks one after another with a **constant delay** between each. Unlike `chain`, the next task starts after the delay even if the previous one is still running.
+
+```ts
+yield* sequence(
+  0.1,                               // 100ms between each start
+  ...rects.map(rect => rect.x(100, 1)),
+);
+```
+
+### `delay`
+
+Run a task or callback after a specified delay.
+
+```ts
+yield* delay(1, rect.fill('#ff0000', 2));
+```
+
+The same result can be written with `waitFor`:
+
+```ts
+yield* waitFor(1);
+yield* rect.fill('#ff0000', 2);
+```
+
+`delay` exists so you can pass a delayed task to other flow functions:
+
+```ts
+yield* all(
+  rect.opacity(1, 3),
+  delay(1, rect.fill('#ff0000', 2)),
+);
+```
+
+### `waitFor`
+
+Pause execution for a given number of seconds.
+
+```ts
+// current time: 0s
+yield* waitFor(2);
+// current time: 2s
+yield* waitFor(3);
+// current time: 5s
+```
+
+### `loop`
+
+Run a generator a fixed number of times, waiting for each iteration to complete before starting the next.
+
+```ts
+const colors = ['#ff6470', '#ffc66d', '#68abdf', '#99c47a'];
+
+yield* loop(
+  colors.length,
+  i => rect.fill(colors[i], 2),
+);
+```
+
+Omit the count to loop **indefinitely**. Because an infinite loop never completes, it cannot be used in the main thread — use `yield` (not `yield*`) to run it concurrently:
+
+```ts
+yield loop(
+  () => rect.rotation(0).rotation(360, 2, linear),
+);
+```
+
+### `loopFor`
+
+Run a generator in a loop for a given **duration** in seconds. Each iteration runs to completion before the next starts.
+
+```ts
+yield* loopFor(
+  3,
+  () => circle().position.x(-10, 0.1).to(10, 0.1),
+);
+```
+
+### `loopUntil`
+
+Run a generator in a loop until a named **time event** is reached. Time events can be edited on the editor timeline.
+
+```ts
+yield* loopUntil(
+  'Stop Looping',
+  () => circle().position.x(-10, 0.1).to(10, 0.1),
+);
+```
+
+### `run`
+
+Turn a generator factory into a task without immediately spawning it. Useful for passing inline generators to other flow functions.
+
+```ts
+yield* all(
+  run(function* () {
+    yield* waitFor(0.5);
+    yield* rect.fill('#ff0000', 1);
+  }),
+  circle.opacity(1, 2),
+);
+```
+
+You can give the task an optional name for display in the editor UI:
+
+```ts
+run('my task', function* () {
+  // ...
+});
+```
+
+## Composing flow functions
+
+Flow functions can be nested freely. Here is a common pattern — animating multiple objects with `Array.map` and `all`:
+
+```tsx
+import {makeScene2D, Rect} from '@motion-canvas/2d';
+import {all, waitFor, makeRef, range} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const rects: Rect[] = [];
+
+  view.add(
+    range(5).map(i => (
+      <Rect
+        ref={makeRef(rects, i)}
+        width={100}
+        height={100}
+        x={-250 + 125 * i}
+        fill="#88C0D0"
+        radius={10}
+      />
+    )),
+  );
+
+  yield* waitFor(1);
+
+  yield* all(
+    ...rects.map(rect => rect.position.y(100, 1).to(-100, 2).to(0, 1)),
+  );
+});
+```
+
+<Tip>
+When using `Array.map` with `all`, the map callback returns the generator — do not use `yield*` inside the callback. Pass the generators to `all` and use `yield*` on `all` itself.
+</Tip>
+
+## What's next
+
+- [Tweening](/concepts/tweening) — Animate values with easing functions and spring physics.
+- [Transitions](/concepts/transitions) — Animate between scenes with `slideTransition`, `fadeTransition`, and more.
+- [API reference: flow](/api/core/flow) — Full signatures for all flow utilities.

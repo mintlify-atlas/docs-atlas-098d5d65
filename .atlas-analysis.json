@@ -1,0 +1,146 @@
+{
+  "projectType": "framework",
+  "projectName": "Motion Canvas",
+  "projectDescription": "A TypeScript framework for creating programmatic animations with a real-time editor, using generator functions to orchestrate scenes, tweens, signals, and 2D components.",
+  "theme": "willow",
+  "primaryColor": "#e13238",
+  "lightColor": "#ff6b6b",
+  "darkColor": "#b71c1c",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "getting-started/project-structure"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/scenes-and-hierarchy",
+              "concepts/signals",
+              "concepts/flow",
+              "concepts/tweening",
+              "concepts/transitions"
+            ]
+          },
+          {
+            "group": "2D Components",
+            "pages": [
+              "components/overview",
+              "components/shapes",
+              "components/text-and-media",
+              "components/curves-and-paths",
+              "components/code-blocks",
+              "components/custom-components"
+            ]
+          },
+          {
+            "group": "Editor & Rendering",
+            "pages": [
+              "editor/overview",
+              "editor/rendering",
+              "editor/time-events",
+              "editor/presentation-mode"
+            ]
+          },
+          {
+            "group": "Advanced",
+            "pages": [
+              "advanced/plugins",
+              "advanced/shaders",
+              "advanced/project-variables",
+              "advanced/spawners"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Core",
+            "pages": [
+              "api/core/flow",
+              "api/core/signals",
+              "api/core/tweening",
+              "api/core/transitions",
+              "api/core/scenes"
+            ]
+          },
+          {
+            "group": "2D Library",
+            "pages": [
+              "api/2d/components",
+              "api/2d/layout",
+              "api/2d/curves"
+            ]
+          },
+          {
+            "group": "Plugins & Config",
+            "pages": [
+              "api/vite-plugin",
+              "api/player"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Generator-based animation programming with TypeScript",
+    "Real-time preview editor with hot module reloading",
+    "Reactive signals system with lazy evaluation and dependency tracking",
+    "Rich 2D component library (shapes, text, curves, code blocks, LaTeX, SVG)",
+    "Flexible tweening with custom easing and spring physics",
+    "Scene transitions and multi-scene projects",
+    "Plugin system for extending runtime, editor, and build pipeline",
+    "Rendering to image sequences or video via FFmpeg",
+    "Presentation mode for slide-style animations",
+    "Custom GLSL shaders and visual effects"
+  ],
+  "publicApiSurface": [
+    "makeScene2D()",
+    "makeProject()",
+    "createSignal()",
+    "createRef()",
+    "all()",
+    "sequence()",
+    "chain()",
+    "loop()",
+    "waitFor()",
+    "tween()",
+    "easeInOutCubic()",
+    "spring()",
+    "slideTransition()",
+    "fadeTransition()",
+    "zoomInTransition()",
+    "useTransition()",
+    "finishScene()",
+    "makePlugin()",
+    "Circle",
+    "Rect",
+    "Txt",
+    "Line",
+    "Spline",
+    "Path",
+    "Img",
+    "Video",
+    "Code",
+    "Latex",
+    "Layout",
+    "Camera",
+    "Node",
+    "Grid",
+    "SVG",
+    "@motion-canvas/core",
+    "@motion-canvas/2d",
+    "@motion-canvas/vite-plugin",
+    "@motion-canvas/player"
+  ]
+}

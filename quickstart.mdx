@@ -1,80 +1,258 @@
 ---
 title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+description: "Create your first Motion Canvas animation in minutes."
+keywords: ["quickstart", "getting started", "animation", "setup", "scaffold"]
 ---
 
-## Get started in three steps
+In this guide you'll scaffold a new Motion Canvas project, write a simple animation, and preview it in the browser.
 
-Get your documentation site running locally and make your first customization.
+## Prerequisites
 
-### Step 1: Set up your local environment
+Motion Canvas requires [Node.js](https://nodejs.org/) version 16 or later.
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+<Tip>
+  Run `node -v` to check the version currently installed on your machine.
+</Tip>
 
-### Step 2: Deploy your changes
+## Set up a project
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+<Steps>
+  <Step title="Scaffold the project">
+    Run the create command in your terminal:
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+    ```bash
+    npm init @motion-canvas@latest
+    ```
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+    The wizard prompts you for four things:
 
-### Step 3: Go live
+    | Prompt | Description |
+    |---|---|
+    | **Project name** | A valid npm package name, e.g. `my-animation` |
+    | **Project path** | Where to create the project folder |
+    | **Language** | TypeScript (recommended) or JavaScript |
+    | **Renderer** | Image sequence is always included; optionally add FFmpeg for direct video export |
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+    <Note>
+      If the command fails, your npm version may be too old. See [troubleshooting](#troubleshooting) below.
+    </Note>
+  </Step>
+
+  <Step title="Install dependencies">
+    Change into the project directory and install:
+
+    ```bash
+    cd <project-path>
+    npm install
+    ```
+  </Step>
+
+  <Step title="Start the editor">
+    ```bash
+    npm start
+    ```
+
+    Open [http://localhost:9000](http://localhost:9000) to see the Motion Canvas editor. You should see a preview pane with the default animation already loaded.
+  </Step>
+</Steps>
+
+## Write an animation
+
+Open `src/scenes/example.tsx` (or `.jsx` for JavaScript) and replace its contents with the snippet below.
+
+<Tabs>
+  <Tab title="TypeScript">
+    ```tsx src/scenes/example.tsx
+    import {makeScene2D, Circle} from '@motion-canvas/2d';
+    import {all, createRef} from '@motion-canvas/core';
+
+    export default makeScene2D(function* (view) {
+      const myCircle = createRef<Circle>();
+
+      view.add(
+        <Circle
+          ref={myCircle}
+          x={-300}
+          width={140}
+          height={140}
+          fill="#e13238"
+        />,
+      );
+
+      yield* all(
+        myCircle().position.x(300, 1).to(-300, 1),
+        myCircle().fill('#e6a700', 1).to('#e13238', 1),
+      );
+    });
+    ```
+  </Tab>
+  <Tab title="JavaScript">
+    ```jsx src/scenes/example.jsx
+    import {makeScene2D, Circle} from '@motion-canvas/2d';
+    import {all, createRef} from '@motion-canvas/core';
+
+    export default makeScene2D(function* (view) {
+      const myCircle = createRef();
+
+      view.add(
+        <Circle
+          ref={myCircle}
+          x={-300}
+          width={140}
+          height={140}
+          fill="#e13238"
+        />,
+      );
+
+      yield* all(
+        myCircle().position.x(300, 1).to(-300, 1),
+        myCircle().fill('#e6a700', 1).to('#e13238', 1),
+      );
+    });
+    ```
+  </Tab>
+</Tabs>
+
+Save the file. Changes are picked up automatically — press play in the editor to see a red circle animate across the screen while changing color.
+
+## How it works
+
+### The project file
+
+`src/project.ts` is the entry point for the animation. It calls `makeProject()` with an array of scenes to include:
+
+```ts src/project.ts
+import {makeProject} from '@motion-canvas/core';
+
+import example from './scenes/example?scene';
+
+export default makeProject({
+  scenes: [example],
+});
+```
+
+The `?scene` suffix on the import is required. It transforms the module so the editor can hot-reload it whenever you save. Without it, the editor will not work.
+
+### Scenes and `makeScene2D`
+
+A scene is a self-contained animation. The minimal structure is:
+
+```tsx
+import {makeScene2D} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  // animation
+});
+```
+
+`makeScene2D()` wraps a [generator function](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/function*) and registers it as a scene. The `view` argument is the root node — add elements to it to display them on screen.
+
+The JSX syntax (e.g. `<Circle />`) is not HTML. It creates Motion Canvas node objects. Learn more in [scenes and hierarchy](/concepts/scenes-and-hierarchy).
+
+### Signals
+
+Every visual property on a node is a **signal** — a reactive value you can read, set, and animate.
+
+```ts
+// Read the current value
+const color = myCircle().fill(); // '#e13238'
+
+// Set immediately
+myCircle().fill('#e6a700');
+
+// Animate over 1 second (creates a tween)
+myCircle().fill('#e6a700', 1);
+```
+
+Passing a duration as the second argument creates a tween that smoothly transitions to the new value. Learn more in [signals](/concepts/signals) and [tweening](/concepts/tweening).
+
+### `yield*` and animation flow
+
+Because scenes are generator functions, you can pause execution while an animation plays out:
+
+```ts
+// Plays the tween, then continues
+yield* myCircle().fill('#e6a700', 1);
+```
+
+Chain tweens on the same property with `.to()`:
+
+```ts
+yield* myCircle().fill('#e6a700', 1).to('#e13238', 1);
+```
+
+To run multiple animations **at the same time**, use `all()`:
+
+```ts
+yield* all(
+  myCircle().position.x(300, 1).to(-300, 1),
+  myCircle().fill('#e6a700', 1).to('#e13238', 1),
+);
+```
+
+`all()` merges animations so they play in parallel. See [animation flow](/concepts/flow) for the full set of flow helpers.
+
+### `createRef`
+
+To read or animate a node after adding it to the scene, create a typed reference with `createRef` and pass it as the `ref` attribute:
+
+```tsx
+const myCircle = createRef<Circle>();
+
+view.add(<Circle ref={myCircle} fill="#e13238" />);
+
+// Access and animate later
+yield* myCircle().scale(2, 1);
+```
 
 ## Next steps
 
-Now that you have your docs running, explore these key features:
-
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Project structure" icon="folder" href="/getting-started/project-structure">
+    Understand every file the scaffolder creates.
+  </Card>
+  <Card title="Scenes and hierarchy" icon="layer-group" href="/concepts/scenes-and-hierarchy">
+    Learn how nodes and the scene graph are organized.
+  </Card>
+  <Card title="Tweening" icon="sliders" href="/concepts/tweening">
+    Explore easing functions and animation curves.
+  </Card>
+  <Card title="Animation flow" icon="arrow-right-arrow-left" href="/concepts/flow">
+    See all flow functions: `all`, `chain`, `loop`, and more.
+  </Card>
 </CardGroup>
 
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="`npm init @motion-canvas@latest` fails to execute">
+    There was [a bug in npm](https://github.com/npm/cli/issues/5175) affecting versions below `8.15.1` that causes this command to fail. Update npm by following the [official guide](https://docs.npmjs.com/try-the-latest-stable-version-of-npm), or use the alternative command:
+
+    ```bash
+    npm exec @motion-canvas/create@latest
+    ```
+  </Accordion>
+
+  <Accordion title="`npm install` fails with `code ENOENT`">
+    This error means npm can't find a `package.json` in the current directory:
+
+    ```
+    npm ERR! code ENOENT
+    npm ERR! enoent ENOENT: no such file or directory, open '...\package.json'
+    ```
+
+    You likely forgot to `cd` into the project folder after scaffolding. The scaffolder prints the exact commands to run — make sure you executed the `cd` step before `npm install`.
+  </Accordion>
+
+  <Accordion title="The preview is black and I can't find my animation">
+    Press `0` to reset the camera and re-center the preview pane.
+  </Accordion>
+
+  <Accordion title="The animation cuts off or doesn't start from the beginning">
+    Check the playback range selector in the timeline — the gray bar along the time axis. Hover over it to reveal the drag handles, then adjust them to cover the full duration of your animation.
+  </Accordion>
+
+  <Accordion title="File watching doesn't work on WSL 2">
+    When Vite runs inside WSL 2, it cannot detect file changes made by Windows applications. Move your project into the WSL 2 file system and use WSL-native tools to edit it. See the [Vite docs](https://vitejs.dev/config/server-options.html#server-watch) for details.
+  </Accordion>
+</AccordionGroup>

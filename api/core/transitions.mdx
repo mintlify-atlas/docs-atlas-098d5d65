@@ -1,0 +1,249 @@
+---
+title: "Transitions"
+description: "Built-in scene transitions and utilities for building custom transitions in Motion Canvas."
+---
+
+Transitions overlap two scenes while playing an animation that blends from one to the other. A transition function is called at the **start** of a scene (before any other animation) and returns a cleanup function that ends the transition.
+
+<Tip>
+For a conceptual overview, see [Transitions](/concepts/transitions).
+</Tip>
+
+---
+
+## Types
+
+### `Direction` enum
+
+Used by `slideTransition` to specify the direction the new scene enters from.
+
+```ts
+enum Direction {
+  Top    = 4,
+  Bottom = 8,
+  Left   = 16,
+  Right  = 32,
+}
+```
+
+---
+
+## Built-in transitions
+
+### `fadeTransition`
+
+Cross-fade between the previous and current scene by animating the current scene's opacity from 0 to 1.
+
+```ts
+function* fadeTransition(duration?: number): ThreadGenerator
+```
+
+<ParamField path="duration" type="number" default="0.6">
+  Duration of the fade in seconds.
+</ParamField>
+
+```ts
+import {fadeTransition} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  yield* fadeTransition(0.5);
+  // rest of scene...
+});
+```
+
+---
+
+### `slideTransition`
+
+Slide the new scene in from a given direction (or origin), pushing the previous scene off screen in the opposite direction.
+
+```ts
+// Slide from a cardinal direction
+function* slideTransition(
+  direction?: Direction,
+  duration?: number,
+): ThreadGenerator
+
+// Slide toward an origin corner/edge
+function* slideTransition(
+  origin: Origin,
+  duration?: number,
+): ThreadGenerator
+```
+
+<ParamField path="direction" type="Direction" default="Direction.Top">
+  The direction from which the new scene enters (`Direction.Top`, `Direction.Bottom`, `Direction.Left`, `Direction.Right`).
+</ParamField>
+<ParamField path="duration" type="number" default="0.6">
+  Duration in seconds.
+</ParamField>
+
+```ts
+import {slideTransition, Direction} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  yield* slideTransition(Direction.Left, 0.5);
+  // rest of scene...
+});
+```
+
+---
+
+### `zoomInTransition`
+
+Zoom in on a specific area of the previous scene, transitioning to the current scene at full size.
+
+```ts
+function* zoomInTransition(area: BBox, duration?: number): ThreadGenerator
+```
+
+<ParamField path="area" type="BBox" required>
+  The bounding box (position + size) within the scene to zoom into.
+</ParamField>
+<ParamField path="duration" type="number" default="0.6">
+  Duration in seconds.
+</ParamField>
+
+```ts
+import {zoomInTransition} from '@motion-canvas/core';
+import {BBox} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  yield* zoomInTransition(new BBox(-100, -50, 200, 100), 0.8);
+  // rest of scene...
+});
+```
+
+---
+
+### `zoomOutTransition`
+
+Zoom out from a specific area of the current scene, revealing the full scene.
+
+```ts
+function* zoomOutTransition(area: BBox, duration?: number): ThreadGenerator
+```
+
+<ParamField path="area" type="BBox" required>
+  The bounding box to zoom out from.
+</ParamField>
+<ParamField path="duration" type="number" default="0.6">
+  Duration in seconds.
+</ParamField>
+
+```ts
+import {zoomOutTransition} from '@motion-canvas/core';
+import {BBox} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  yield* zoomOutTransition(new BBox(0, 0, 100, 100), 0.6);
+});
+```
+
+---
+
+### `waitTransition`
+
+Overlay the two scenes on top of each other for a fixed duration without any visual transformation. Use this when you want to animate objects yourself during the transition window.
+
+```ts
+function* waitTransition(
+  duration?: number,
+  previousOnTop?: SignalValue<boolean>,
+): ThreadGenerator
+```
+
+<ParamField path="duration" type="number" default="0.6">
+  How long the two scenes are visible simultaneously, in seconds.
+</ParamField>
+<ParamField path="previousOnTop" type="SignalValue<boolean>" default="true">
+  Whether the previous scene renders on top of the current one during the transition.
+</ParamField>
+
+```ts
+import {waitTransition} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  yield* waitTransition(1, false);
+  // custom enter animation can run here concurrently
+});
+```
+
+---
+
+## Custom transitions
+
+### `useTransition`
+
+The low-level hook used by all built-in transitions. Registers callbacks that modify the `CanvasRenderingContext2D` before each scene is rendered during the transition.
+
+```ts
+function useTransition(
+  current: (ctx: CanvasRenderingContext2D) => void,
+  previous?: (ctx: CanvasRenderingContext2D) => void,
+  previousOnTop?: SignalValue<boolean>,
+): () => void
+```
+
+<ParamField path="current" type="(ctx: CanvasRenderingContext2D) => void" required>
+  Called before the **current** scene is rendered each frame. Apply transforms, opacity, etc. to `ctx`.
+</ParamField>
+<ParamField path="previous" type="(ctx: CanvasRenderingContext2D) => void">
+  Called before the **previous** scene is rendered. Defaults to a no-op.
+</ParamField>
+<ParamField path="previousOnTop" type="SignalValue<boolean>" default="false">
+  Whether the previous scene should be drawn on top.
+</ParamField>
+
+Returns an **`endTransition`** function. Call it after your transition animation finishes to clean up the hooks.
+
+```ts
+import {useTransition, createSignal, tween} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const progress = createSignal(0);
+
+  const endTransition = useTransition(
+    ctx => {
+      // slide current scene in from the right
+      ctx.translate((1 - progress()) * 1920, 0);
+    },
+    ctx => {
+      // slide previous scene out to the left
+      ctx.translate(-progress() * 1920, 0);
+    },
+  );
+
+  yield* progress(1, 0.6);
+  endTransition();
+
+  // rest of scene...
+});
+```
+
+---
+
+## Ending a scene early
+
+### `finishScene`
+
+Mark the current scene as ready to transition out before the scene generator has finished. The generator keeps running (useful for cleanup or overlapping transitions), but the next scene can begin loading.
+
+```ts
+function finishScene(): void
+```
+
+<Warning>
+`finishScene` is typically called automatically by transition functions. Only use it directly when building custom transition logic.
+</Warning>
+
+```ts
+import {finishScene, waitFor} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  // ... animations ...
+
+  finishScene();      // signal that the next scene can start
+  yield* waitFor(0.3); // allow overlap for a manual cross-fade
+});
+```

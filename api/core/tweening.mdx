@@ -1,0 +1,351 @@
+---
+title: "Tweening"
+description: "Low-level tween primitives, easing functions, spring physics, and interpolation utilities."
+---
+
+The tweening module provides the building blocks for smooth value animation: a raw `tween` loop, a full library of easing (timing) functions, physics-based spring animation, and generic interpolation helpers.
+
+<Tip>
+For a conceptual overview, see [Tweening](/concepts/tweening).
+</Tip>
+
+---
+
+## Types
+
+### `TimingFunction`
+
+A function that maps a linear progress value `[0, 1]` to a curved one. Optionally remaps output from `from` to `to`.
+
+```ts
+interface TimingFunction {
+  (value: number, from?: number, to?: number): number;
+}
+```
+
+---
+
+### `InterpolationFunction<T>`
+
+A function that interpolates between two values of type `T` given a normalized progress `value ∈ [0, 1]`.
+
+```ts
+interface InterpolationFunction<T, TRest extends any[] = any[]> {
+  (from: T, to: T, value: number, ...args: TRest): T;
+}
+```
+
+---
+
+## Core tween
+
+### `tween`
+
+The low-level animation primitive. Runs `onProgress` on every frame for `seconds` seconds, receiving a linear progress value `[0, 1]` and elapsed time.
+
+```ts
+function* tween(
+  seconds: number,
+  onProgress: (value: number, time: number) => void,
+  onEnd?: (value: number, time: number) => void,
+): ThreadGenerator
+```
+
+<ParamField path="seconds" type="number" required>
+  Duration of the tween in seconds.
+</ParamField>
+<ParamField path="onProgress" type="(value: number, time: number) => void" required>
+  Called each frame. `value` is a linear `[0, 1]` progress; `time` is elapsed seconds.
+</ParamField>
+<ParamField path="onEnd" type="(value: number, time: number) => void">
+  Called once when the tween completes, with `value = 1`.
+</ParamField>
+
+```ts
+import {tween, easeInOutCubic, map} from '@motion-canvas/core';
+
+yield* tween(2, value => {
+  rect.position.x(map(-200, 200, easeInOutCubic(value)));
+});
+```
+
+---
+
+## Interpolation functions
+
+### `map`
+
+Linear interpolation between two numbers.
+
+```ts
+function map(from: number, to: number, value: number): number
+```
+
+```ts
+map(0, 100, 0.5);  // 50
+map(0, 100, 0.25); // 25
+```
+
+---
+
+### `deepLerp`
+
+Interpolate between any two values, including numbers, strings (character-level text morphing), booleans, objects, arrays, and `Map`s. Falls back to an immediate jump for unsupported types.
+
+```ts
+function deepLerp<T>(from: T, to: T, value: number): T
+```
+
+This is the default interpolation used by `createSignal`.
+
+---
+
+### `textLerp`
+
+Animate between two strings character-by-character.
+
+```ts
+function textLerp(fromString: string, toString: string, value: number): string
+```
+
+---
+
+### `boolLerp`
+
+Returns `from` when `value < 0.5`, otherwise `to`.
+
+```ts
+function boolLerp<T>(from: T, to: T, value: number): T
+```
+
+---
+
+## Easing functions
+
+All easing functions conform to `TimingFunction`. They take a normalized input `value ∈ [0, 1]` and return a curved output. The optional `from` / `to` parameters remap the output range.
+
+Import any easing from `@motion-canvas/core`:
+
+```ts
+import {easeInOutCubic, linear} from '@motion-canvas/core';
+```
+
+### Linear
+
+| Function | Description |
+|---|---|
+| `linear` | No easing — constant rate of change. |
+
+### Sine
+
+| Function | Description |
+|---|---|
+| `easeInSine` | Slow start, accelerates. |
+| `easeOutSine` | Fast start, decelerates. |
+| `easeInOutSine` | Slow at both ends. |
+
+### Quadratic
+
+| Function | Description |
+|---|---|
+| `easeInQuad` | Accelerates with t². |
+| `easeOutQuad` | Decelerates with t². |
+| `easeInOutQuad` | Smooth in and out with t². |
+
+### Cubic
+
+| Function | Description |
+|---|---|
+| `easeInCubic` | Accelerates with t³. |
+| `easeOutCubic` | Decelerates with t³. |
+| `easeInOutCubic` | Smooth in and out with t³. **(Default for signal tweens.)** |
+
+### Quartic
+
+| Function | Description |
+|---|---|
+| `easeInQuart` | Accelerates with t⁴. |
+| `easeOutQuart` | Decelerates with t⁴. |
+| `easeInOutQuart` | Smooth in and out with t⁴. |
+
+### Quintic
+
+| Function | Description |
+|---|---|
+| `easeInQuint` | Accelerates with t⁵. |
+| `easeOutQuint` | Decelerates with t⁵. |
+| `easeInOutQuint` | Smooth in and out with t⁵. |
+
+### Exponential
+
+| Function | Description |
+|---|---|
+| `easeInExpo` | Exponential acceleration. |
+| `easeOutExpo` | Exponential deceleration. |
+| `easeInOutExpo` | Exponential in and out. |
+
+### Circular
+
+| Function | Description |
+|---|---|
+| `easeInCirc` | Circular (arc) acceleration. |
+| `easeOutCirc` | Circular (arc) deceleration. |
+| `easeInOutCirc` | Circular in and out. |
+
+### Back (overshoot)
+
+Pre-built with default overshoot parameter `s = 1.70158`:
+
+| Constant | Factory |
+|---|---|
+| `easeInBack` | `createEaseInBack(s?)` |
+| `easeOutBack` | `createEaseOutBack(s?)` |
+| `easeInOutBack` | `createEaseInOutBack(s?, v?)` |
+
+```ts
+import {createEaseOutBack} from '@motion-canvas/core';
+
+const myEase = createEaseOutBack(2.5);
+yield* rect.y(100, 1, myEase);
+```
+
+### Elastic
+
+Pre-built with default period parameter `s ≈ 2.09`:
+
+| Constant | Factory |
+|---|---|
+| `easeInElastic` | `createEaseInElastic(s?)` |
+| `easeOutElastic` | `createEaseOutElastic(s?)` |
+| `easeInOutElastic` | `createEaseInOutElastic(s?)` |
+
+### Bounce
+
+Pre-built with default parameters:
+
+| Constant | Factory |
+|---|---|
+| `easeInBounce` | `createEaseInBounce(n?, d?)` |
+| `easeOutBounce` | `createEaseOutBounce(n?, d?)` |
+| `easeInOutBounce` | `createEaseInOutBounce(n?, d?)` |
+
+---
+
+## Spring animation
+
+### `spring`
+
+Animate a scalar value using spring physics. The simulation runs at a fixed 120 fps internally and yields until the spring settles within `settleTolerance`.
+
+```ts
+// With explicit settle tolerance
+function spring(
+  spring: Spring | null,
+  from: number,
+  to: number,
+  settleTolerance: number,
+  onProgress: (value: number, time: number) => void,
+  onEnd?: (value: number, time: number) => void,
+): ThreadGenerator
+
+// With default settle tolerance (0.001)
+function spring(
+  spring: Spring | null,
+  from: number,
+  to: number,
+  onProgress: (value: number, time: number) => void,
+  onEnd?: (value: number, time: number) => void,
+): ThreadGenerator
+```
+
+<ParamField path="spring" type="Spring | null" required>
+  Spring configuration. Pass `null` to use default values (`mass: 0.05`, `stiffness: 10`, `damping: 0.5`).
+</ParamField>
+<ParamField path="from" type="number" required>
+  Starting value.
+</ParamField>
+<ParamField path="to" type="number" required>
+  Target value.
+</ParamField>
+<ParamField path="settleTolerance" type="number" default="0.001">
+  The spring stops when both position error and velocity are below this threshold.
+</ParamField>
+<ParamField path="onProgress" type="(value: number, time: number) => void" required>
+  Called each frame with the current simulated position and elapsed time.
+</ParamField>
+<ParamField path="onEnd" type="(value: number, time: number) => void">
+  Called once when the spring settles.
+</ParamField>
+
+```ts
+import {spring, SmoothSpring} from '@motion-canvas/core';
+
+yield* spring(SmoothSpring, 0, 500, value => {
+  rect.position.x(value);
+});
+```
+
+---
+
+### `Spring` interface
+
+```ts
+interface Spring {
+  mass: number;
+  stiffness: number;
+  damping: number;
+  initialVelocity?: number;
+}
+```
+
+<ParamField path="mass" type="number" required>
+  Simulated mass. Higher mass = slower, heavier feel. Must be greater than 0.
+</ParamField>
+<ParamField path="stiffness" type="number" required>
+  Spring stiffness constant. Higher = snappier. Must be ≥ 0.
+</ParamField>
+<ParamField path="damping" type="number" required>
+  Friction/damping coefficient. Higher = less bounce. Must be ≥ 0.
+</ParamField>
+<ParamField path="initialVelocity" type="number" default="0">
+  Initial velocity at the start of the animation.
+</ParamField>
+
+---
+
+### `makeSpring`
+
+Helper to create a `Spring` configuration object.
+
+```ts
+function makeSpring(
+  mass: number,
+  stiffness: number,
+  damping: number,
+  initialVelocity?: number,
+): Spring
+```
+
+---
+
+### Spring presets
+
+Ready-made spring configurations for common feel profiles:
+
+| Constant | mass | stiffness | damping | initialVelocity |
+|---|---|---|---|---|
+| `BeatSpring` | 0.13 | 5.7 | 1.2 | 10.0 |
+| `PlopSpring` | 0.2 | 20.0 | 0.68 | 0.0 |
+| `BounceSpring` | 0.08 | 4.75 | 0.05 | 0.0 |
+| `SwingSpring` | 0.39 | 19.85 | 2.82 | 0.0 |
+| `JumpSpring` | 0.04 | 10.0 | 0.7 | 8.0 |
+| `StrikeSpring` | 0.03 | 20.0 | 0.9 | 4.8 |
+| `SmoothSpring` | 0.16 | 15.35 | 1.88 | 0.0 |
+
+```ts
+import {spring, BounceSpring} from '@motion-canvas/core';
+
+yield* spring(BounceSpring, 0, 300, value => {
+  ball.position.y(value);
+});
+```

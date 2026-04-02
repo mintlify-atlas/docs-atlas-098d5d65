@@ -1,0 +1,174 @@
+---
+title: "Editor overview"
+description: "A tour of the Motion Canvas browser-based editor — viewport, timeline, inspector, settings, keyboard shortcuts, and the live-reload workflow."
+---
+
+The Motion Canvas editor runs in your browser at [http://localhost:9000](http://localhost:9000) and provides a real-time preview of your animation as you code. Every time you save a file, hot module reloading (HMR) picks up the changes and updates the preview instantly — no manual refresh required.
+
+Start the editor from your project directory:
+
+```bash
+npm start
+```
+
+## UI areas
+
+The editor is divided into four main areas.
+
+### Viewport
+
+The large central canvas shows the current frame of your animation. You can pan and zoom the viewport to inspect your work at any scale.
+
+<Note>
+  Press **`0`** while hovering the viewport to reset the camera to fit the canvas. Press **`=`** to zoom in and **`-`** to zoom out.
+</Note>
+
+Additional viewport shortcuts:
+
+| Key | Action |
+|-----|--------|
+| `0` | Zoom to fit |
+| `=` | Zoom in |
+| `-` | Zoom out |
+| `'` | Toggle grid overlay |
+| `P` | Copy cursor coordinates to clipboard |
+
+### Timeline
+
+The timeline at the bottom of the editor represents the full duration of your animation. It shows:
+
+- **Scene track** — colored segments for each scene in your project.
+- **Label track** — draggable time event markers (see [Time events](/editor/time-events)).
+- **Audio track** — waveform for any audio attached to the project.
+- **Range selector** — the highlighted band that defines the render/playback range.
+- **Playhead** — the current frame indicator.
+
+**Scrubbing**: click and drag anywhere on the timeline to move the playhead to that frame. The viewport updates in real time.
+
+**Zooming**: scroll the mouse wheel over the timeline to zoom in or out. Hold `Shift` or scroll horizontally to pan.
+
+**Playback range**: the range selector restricts which frames are played back and rendered. You can drag the endpoints of the highlighted region, or use keyboard shortcuts to snap the range boundaries to the current playhead position.
+
+<Note>
+  Timeline shortcuts (hover over the timeline first):
+
+  | Key | Action |
+  |-----|--------|
+  | `F` | Center the timeline on the current playhead |
+  | `B` | Move range start to the current frame |
+  | `N` | Move range end to the current frame |
+</Note>
+
+### Sidebar panels
+
+Four panels are accessible from the left sidebar:
+
+- **Video Settings** — frame rate, resolution, background color, color space, scale, audio offset, and the render/present controls. See [Rendering](/editor/rendering).
+- **Threads** — real-time view of active animation coroutines for debugging complex sequences.
+- **Console** — log output from `useLogger()` (see [Logging](#logging) below).
+- **Settings** — editor preferences.
+
+### Footer
+
+The footer shows the current frame number, timestamp, total duration, and version information.
+
+## Playback controls
+
+Global keyboard shortcuts work anywhere in the editor:
+
+| Key | Action |
+|-----|--------|
+| `Space` | Toggle play / pause |
+| `←` | Step back one frame |
+| `→` | Step forward one frame |
+| `Shift + ←` | Jump to first frame |
+| `Shift + →` | Jump to last frame |
+| `M` | Toggle audio mute |
+| `↑` | Increase volume |
+| `↓` | Decrease volume |
+| `L` | Toggle loop |
+
+## Hot module reloading
+
+The editor uses Vite's HMR to detect changes to your scene files and reload them without restarting the server. When you edit a `.tsx` scene file and save, the editor:
+
+1. Replaces the scene module in place.
+2. Recalculates the animation from the beginning.
+3. Updates the viewport to show the result at the current playhead position.
+
+This means you can adjust an animation parameter, save, and see the result at exactly the frame you were already inspecting.
+
+<Tip>
+  HMR preserves the playhead position and time events across reloads. You don't need to re-seek to where you were working.
+</Tip>
+
+## Logging
+
+Use `useLogger()` inside your scene to emit messages that appear in the **Console** panel. This is the recommended way to debug animation code, because `console.log` output is not surfaced in the editor UI.
+
+```tsx
+import {makeScene2D} from '@motion-canvas/2d';
+import {useLogger} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const logger = useLogger();
+
+  logger.debug('Reached this point in the animation');
+  logger.info('All systems nominal');
+  logger.warn('Something looks off');
+  logger.error('Something went wrong');
+});
+```
+
+### Structured payloads
+
+Pass an object instead of a string to include extra detail that is visible when you expand the log entry in the Console panel:
+
+```ts
+logger.debug({
+  message: 'Circle position',
+  object: {x: circle().x(), y: circle().y()},
+  remarks: 'Captured at the start of the tween',
+  stack: new Error().stack,
+  durationMs: 42,
+});
+```
+
+The `remarks` field supports HTML tags. The `stack` field renders a clickable stack trace. The `durationMs` value is displayed inline next to the message.
+
+### Profiling
+
+Call `logger.profile(id)` twice with the same ID to measure how long a section of code takes. The duration is logged automatically when the second call fires:
+
+```ts
+logger.profile('expensive-calc');
+// ... computation ...
+logger.profile('expensive-calc'); // logs duration in ms
+```
+
+### Quick debug shorthand
+
+If you don't want to call `useLogger()` manually, you can use the global `debug()` function for a quick one-liner:
+
+```ts
+import {debug} from '@motion-canvas/core';
+
+debug(myValue);
+```
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Rendering" icon="film" href="/editor/rendering">
+    Export your animation to an image sequence or video.
+  </Card>
+  <Card title="Time events" icon="clock" href="/editor/time-events">
+    Drag timing markers in the timeline to sync animations with audio.
+  </Card>
+  <Card title="Presentation mode" icon="presentation-screen" href="/editor/presentation-mode">
+    Turn your animation into a navigable slide deck.
+  </Card>
+  <Card title="Plugins" icon="plug" href="/advanced/plugins">
+    Extend the editor and runtime with custom plugins.
+  </Card>
+</CardGroup>

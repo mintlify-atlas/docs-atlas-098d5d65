@@ -1,0 +1,209 @@
+---
+title: "Scene transitions"
+description: "Transitions animate the handoff between scenes. Motion Canvas ships with five built-in transitions and a low-level API for custom effects."
+---
+
+A **transition** is an animation that plays at the boundary between two scenes. It can modify the rendering context of both the incoming and outgoing scene simultaneously — sliding, fading, or zooming — to produce a smooth visual handoff.
+
+## Setup
+
+Transitions are applied at the **start** of the incoming scene. Your project must have at least two scenes configured in the project file:
+
+```ts
+// src/project.ts
+import {makeProject} from '@motion-canvas/core';
+import firstScene from './scenes/firstScene?scene';
+import secondScene from './scenes/secondScene?scene';
+
+export default makeProject({
+  scenes: [firstScene, secondScene],
+});
+```
+
+In the second scene, add nodes to `view` first, then `yield*` the transition generator:
+
+```tsx
+// src/scenes/secondScene.tsx
+import {makeScene2D} from '@motion-canvas/2d';
+import {slideTransition, waitFor} from '@motion-canvas/core';
+import {Direction} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  // Add your nodes first
+  view.add(/* ... */);
+
+  // Then perform the transition
+  yield* slideTransition(Direction.Left);
+
+  // Continue with the rest of the animation
+  yield* waitFor(3);
+});
+```
+
+<Warning>
+Add nodes to the view **before** yielding the transition generator. If the scene is empty when the transition starts, it will appear blank during the effect.
+</Warning>
+
+## Built-in transitions
+
+### `slideTransition`
+
+Slides the incoming scene in from a given direction while sliding the outgoing scene out the opposite way.
+
+```ts
+import {slideTransition, Direction} from '@motion-canvas/core';
+
+yield* slideTransition(Direction.Left);         // slide in from the right
+yield* slideTransition(Direction.Top);          // slide in from the bottom (default)
+yield* slideTransition(Direction.Left, 1.2);    // custom duration (seconds)
+```
+
+Accepts a `Direction` or `Origin` enum value, and an optional duration (default `0.6s`).
+
+### `zoomInTransition`
+
+Zooms in on a specific rectangular area of the outgoing scene, and the incoming scene appears to emerge from that area.
+
+```ts
+import {zoomInTransition} from '@motion-canvas/core';
+import {BBox} from '@motion-canvas/core';
+
+yield* zoomInTransition(new BBox(-200, -100, 400, 200));
+yield* zoomInTransition(new BBox(-200, -100, 400, 200), 1.0); // custom duration
+```
+
+The `BBox` argument defines the region (x, y, width, height) to zoom in on. Duration defaults to `0.6s`.
+
+### `zoomOutTransition`
+
+The reverse of `zoomInTransition` — the outgoing scene shrinks into a rectangular area as the incoming scene is revealed.
+
+```ts
+import {zoomOutTransition} from '@motion-canvas/core';
+import {BBox} from '@motion-canvas/core';
+
+yield* zoomOutTransition(new BBox(-200, -100, 400, 200));
+```
+
+### `fadeTransition`
+
+Fades the incoming scene in from transparent to fully opaque.
+
+```ts
+import {fadeTransition} from '@motion-canvas/core';
+
+yield* fadeTransition();          // default 0.6s
+yield* fadeTransition(1.5);       // custom duration
+```
+
+### `waitTransition`
+
+Overlays both scenes for the given duration without modifying either context. Use this when you want to animate objects in the scenes themselves to create a custom handoff effect.
+
+```ts
+import {waitTransition} from '@motion-canvas/core';
+
+yield* waitTransition(0.6);
+yield* waitTransition(0.6, false); // put the incoming scene on top
+```
+
+By default, the outgoing scene renders on top (`previousOnTop: true`).
+
+## Custom transitions with `useTransition`
+
+For fully custom transitions, use `useTransition`. It lets you register callbacks that modify the `CanvasRenderingContext2D` for both scenes before each frame is rendered.
+
+```ts
+import {useTransition, all} from '@motion-canvas/core';
+import {Vector2} from '@motion-canvas/core';
+
+const endTransition = useTransition(
+  currentCtx => {
+    // transform the incoming scene's rendering context
+  },
+  previousCtx => {
+    // transform the outgoing scene's rendering context
+  },
+);
+
+// run animations
+
+endTransition(); // call this when the transition is complete
+```
+
+`useTransition` returns an `endTransition` callback. You **must** call it when the transition is finished; it restores both scenes to their normal rendering state.
+
+Here is the full implementation of the built-in `slideTransition` as a reference:
+
+```ts
+import {all, useTransition, useScene} from '@motion-canvas/core';
+import {Direction, Vector2} from '@motion-canvas/core';
+import {ThreadGenerator} from '@motion-canvas/core';
+
+export function* slideTransition(
+  direction: Direction = Direction.Top,
+  duration = 0.6,
+): ThreadGenerator {
+  const size = useScene().getRealSize();
+  const position = size.getOriginOffset(direction).scale(2);
+  const previousPosition = Vector2.createSignal();
+  const currentPosition = Vector2.createSignal(position);
+
+  const endTransition = useTransition(
+    ctx => ctx.translate(currentPosition.x(), currentPosition.y()),
+    ctx => ctx.translate(previousPosition.x(), previousPosition.y()),
+  );
+
+  yield* all(
+    previousPosition(position.scale(-1), duration),
+    currentPosition(Vector2.zero, duration),
+  );
+
+  endTransition();
+}
+```
+
+### `useTransition` signature
+
+```ts
+function useTransition(
+  current: (ctx: CanvasRenderingContext2D) => void,
+  previous?: (ctx: CanvasRenderingContext2D) => void,
+  previousOnTop?: SignalValue<boolean>,
+): () => void
+```
+
+- `current` — Called before the incoming scene is rendered each frame.
+- `previous` — Called before the outgoing scene is rendered each frame. Omit or pass `undefined` to leave the outgoing scene unmodified.
+- `previousOnTop` — Controls the render order. Defaults to `false` (incoming scene on top).
+
+## Animating while transitioning with `finishScene`
+
+By default, Motion Canvas waits for the scene generator to return before starting the transition. This freezes the outgoing scene during the transition.
+
+To keep animating in the outgoing scene while the transition plays, call `finishScene()` early:
+
+```tsx
+import {makeScene2D} from '@motion-canvas/2d';
+import {finishScene, waitFor} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  yield* animationOne();
+
+  // Trigger the transition now, but keep running
+  finishScene();
+
+  // This animation plays concurrently with the transition
+  yield* animationTwo();
+});
+```
+
+<Tip>
+`finishScene()` is most useful for seamless handoffs — for example, keeping a spinning object in motion while the next scene slides in on top.
+</Tip>
+
+## What's next
+
+- [Scenes and hierarchy](/concepts/scenes-and-hierarchy) — Learn how to set up multi-scene projects.
+- [Animation flow](/concepts/flow) — Understand `yield*` and the flow functions used inside transitions.
+- [API reference: transitions](/api/core/transitions) — Full API reference for all transition functions.

@@ -1,0 +1,200 @@
+---
+title: "Presentation mode"
+description: "Use beginSlide() to turn any Motion Canvas animation into a slide deck you can advance manually, then present it in the editor or embed it in a web page."
+---
+
+Presentation mode lets you use your animation as an interactive slide deck. You mark slide boundaries in code with `beginSlide()`, and the editor pauses at each boundary until you advance to the next slide. This is useful for live demos, talks, and anywhere you want to control pacing manually rather than playing the animation straight through.
+
+## Defining slides with `beginSlide`
+
+Call `yield* beginSlide(name)` at any point in your generator to declare the beginning of a new slide. When the animation reaches that call, it pauses and waits for you to advance.
+
+```ts
+import {makeScene2D, Txt} from '@motion-canvas/2d';
+import {beginSlide, createRef, waitFor} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const label = createRef<Txt>();
+  view.add(<Txt ref={label} fontSize={64} fill="#fff" />);
+
+  // Slide 1 — set initial content, then pause
+  label().text('Introduction');
+  yield* beginSlide('intro');
+
+  // Slide 2 — animate to next state, then pause
+  yield* label().text('Key concept', 0.4);
+  yield* beginSlide('key-concept');
+
+  // Slide 3 — animate once more, then pause
+  yield* label().text('Summary', 0.4);
+  yield* beginSlide('summary');
+
+  // Optional: play a closing animation after the last slide
+  yield* waitFor(1);
+});
+```
+
+The string passed to `beginSlide` is the slide name. It appears in the slide panel on the left side of the presentation interface.
+
+## Entering presentation mode
+
+<Steps>
+  <Step title="Open Video Settings">
+    Click the **Video Settings** icon in the left sidebar.
+  </Step>
+  <Step title="Switch to Present mode">
+    Click the dropdown arrow next to the **RENDER** button and select **PRESENT**. The button label changes to **PRESENT**.
+  </Step>
+  <Step title="Start the presentation">
+    Click **PRESENT**. The editor switches to the presentation interface, which shows your animation full-screen with a slide panel on the left and navigation controls at the bottom.
+  </Step>
+</Steps>
+
+You can switch back to render mode at any time by opening the same dropdown.
+
+## Navigating slides
+
+The presentation interface provides several ways to move between slides:
+
+| Key | Action |
+|-----|--------|
+| `Space` | Advance to the next slide (resume playback) |
+| `→` | Next slide |
+| `←` | Previous slide |
+| `Shift + →` | Jump to last slide |
+| `Shift + ←` | Jump to first slide |
+| `F` | Toggle fullscreen |
+
+In fullscreen mode the controls disappear, but all keyboard shortcuts remain active.
+
+You can also click any slide name in the panel on the left to jump directly to that slide.
+
+## Multi-slide example
+
+Here is a more complete example that combines animations with slide transitions:
+
+```ts
+import {makeScene2D, Rect, Txt} from '@motion-canvas/2d';
+import {
+  all,
+  beginSlide,
+  createRef,
+  easeInOutCubic,
+  waitFor,
+} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const heading = createRef<Txt>();
+  const card = createRef<Rect>();
+
+  view.add(
+    <>
+      <Txt
+        ref={heading}
+        fontSize={72}
+        fill="#fff"
+        y={-200}
+        opacity={0}
+      />
+      <Rect
+        ref={card}
+        width={600}
+        height={300}
+        fill="#e13238"
+        radius={16}
+        scale={0}
+      />
+    </>,
+  );
+
+  // Slide 1: fade in heading
+  yield* heading().opacity(1, 0.5, easeInOutCubic);
+  heading().text('Motion Canvas');
+  yield* beginSlide('title');
+
+  // Slide 2: animate card in while heading changes
+  yield* all(
+    card().scale(1, 0.6, easeInOutCubic),
+    heading().text('Features', 0.3),
+  );
+  yield* beginSlide('features');
+
+  // Slide 3: outro
+  yield* all(
+    card().scale(0, 0.4, easeInOutCubic),
+    heading().opacity(0, 0.4),
+  );
+  yield* beginSlide('end');
+
+  yield* waitFor(0.5);
+});
+```
+
+## Combining with transitions
+
+You can use any Motion Canvas transition inside a slide sequence. Transitions work exactly as they do in normal animations — `beginSlide` simply adds a pause point around them.
+
+```ts
+import {makeScene2D} from '@motion-canvas/2d';
+import {beginSlide} from '@motion-canvas/core';
+import {slideTransition, Direction} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  // ... set up slide 1 content ...
+  yield* beginSlide('slide-1');
+
+  yield* slideTransition(Direction.Left);
+  // ... set up slide 2 content ...
+  yield* beginSlide('slide-2');
+});
+```
+
+See [Transitions](/concepts/transitions) for the full list of built-in transitions.
+
+## Slide count and navigation state
+
+The `Presenter` class (used internally by the editor) exposes `PresenterInfo` with slide metadata at runtime:
+
+```ts
+{
+  currentSlideId: string | null;
+  nextSlideId: string | null;
+  hasNext: boolean;
+  hasPrevious: boolean;
+  isWaiting: boolean;
+  count: number;   // total number of slides
+  index: number | null; // zero-based current slide index
+}
+```
+
+This information is used by the editor's slide panel and is also available when building custom presentation UIs on top of the player API.
+
+## Embedding with `@motion-canvas/player`
+
+The `@motion-canvas/player` package provides a `<motion-canvas-player>` custom element that you can embed in any web page. In presentation mode, the player respects `beginSlide` boundaries and can be controlled programmatically.
+
+```html
+<script type="module" src="player.js"></script>
+<motion-canvas-player src="/my-animation.js" />
+```
+
+The player element exposes methods for advancing and rewinding slides, making it suitable for embedding in slide frameworks or custom presentation tools.
+
+See the [Player API reference](/api/player) for the full attribute and method reference.
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="Time events" icon="clock" href="/editor/time-events">
+    Drag timeline markers to sync animations with audio.
+  </Card>
+  <Card title="Transitions" icon="shuffle" href="/concepts/transitions">
+    Apply animated scene transitions between slides.
+  </Card>
+  <Card title="Rendering" icon="film" href="/editor/rendering">
+    Export your animation or slide deck to video.
+  </Card>
+  <Card title="Player API" icon="code" href="/api/player">
+    Embed the player in a web page.
+  </Card>
+</CardGroup>

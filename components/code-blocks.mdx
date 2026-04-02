@@ -1,0 +1,278 @@
+---
+title: "Code blocks"
+description: "Reference for the Motion Canvas Code component: syntax highlighting, animated code diffs, line selection, and custom draw hooks."
+---
+
+The `Code` component renders syntax-highlighted source code and can animate transitions between different code states. It is the successor to the deprecated `CodeBlock` component.
+
+## Basic usage
+
+```tsx
+import {makeScene2D, Code} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Code
+      fontFamily={'JetBrains Mono, monospace'}
+      fontSize={28}
+      code={`\
+function greet(name: string) {
+  console.log(\`Hello, \${name}!\`);
+}`}
+    />,
+  );
+});
+```
+
+<Note>
+The default font is `monospace`. Set `fontFamily` to a specific monospace font for best rendering results.
+</Note>
+
+## Props
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `code` | `PossibleCodeScope` | — | The source code to display. Accepts a plain string or a `CodeSignal`. |
+| `highlighter` | `CodeHighlighter \| null` | `Code.defaultHighlighter` | Syntax highlighter instance. Uses the project-wide default unless overridden. |
+| `selection` | `PossibleCodeSelection` | all lines | Highlighted selection. Unselected tokens are dimmed. |
+| `drawHooks` | `DrawHooks` | default | Custom token rendering logic (experimental). |
+| `fontSize` | `number` | `48` | Font size in pixels. |
+| `fontFamily` | `string` | `'monospace'` | Font family. |
+| `fill` | `CanvasStyle` | — | Default text color (may be overridden per-token by the highlighter). |
+
+---
+
+## Animating code
+
+The `code` property is a special `CodeSignal` that knows how to diff and animate between two code strings. Call it like a regular signal to tween to a new state:
+
+```tsx
+import {makeScene2D, Code} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const code = createRef<Code>();
+
+  view.add(
+    <Code
+      ref={code}
+      fontFamily={'JetBrains Mono, monospace'}
+      fontSize={28}
+      code={`\
+function hello() {
+  console.log('Hello');
+}`}
+    />,
+  );
+
+  // Animate to new code over 1 second
+  yield* code().code(
+    `\
+function hello() {
+  console.warn('Hello World');
+}`,
+    1,
+  );
+});
+```
+
+The animation removes tokens that no longer exist, shifts unchanged tokens to their new positions, and inserts new tokens — all in a single smooth transition.
+
+### Chaining
+
+`CodeSignal` methods are chainable and return a `ThreadGenerator`:
+
+```tsx
+yield* code()
+  .code(`function foo() {}`, 1)
+  .wait(0.5)
+  .code(`function foo() {\n  return 42;\n}`, 1)
+  .wait(0.5)
+  .back(1);        // reverse to previous state
+```
+
+---
+
+## Line selection
+
+The `selection` prop controls which part of the code is visually emphasized. Unselected tokens are dimmed according to the `drawHooks` (by default, dimmed to 20% opacity).
+
+Import the helper functions from `@motion-canvas/2d`:
+
+```tsx
+import {lines, word, Code} from '@motion-canvas/2d';
+```
+
+### `lines(from, to?)`
+
+Select one or more complete lines. Lines are **0-indexed**.
+
+```tsx
+// Select lines 2, 3, and 4 (zero-indexed)
+<Code selection={lines(2, 4)} code={...} />
+```
+
+### `word(line, column, length?)`
+
+Select a word on a specific line. Column is 0-indexed.
+
+```tsx
+// Select 7 characters on line 1 starting at column 2
+<Code selection={word(1, 2, 7)} code={...} />
+```
+
+### Combining selections
+
+```tsx
+// Select line 0 and a word on line 2
+<Code selection={[...lines(0), ...word(2, 4, 5)]} code={...} />
+```
+
+### Animating the selection
+
+The `selection` is a signal and can be animated:
+
+```tsx
+import {makeScene2D, Code, lines, word} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const code = createRef<Code>();
+  view.add(
+    <Code
+      ref={code}
+      fontFamily={'JetBrains Mono, monospace'}
+      fontSize={28}
+      code={`\
+function greet(name) {
+  console.log(name);
+  return name;
+}`}
+    />,
+  );
+
+  // Highlight the function signature
+  yield* code().selection(lines(0), 0.6);
+  yield* code().selection(word(1, 2, 11), 0.6);  // "console.log"
+  yield* code().selection(lines(0, 3), 0.6);     // all lines
+});
+```
+
+### Resetting the selection
+
+Pass `lines(0, Infinity)` or `DEFAULT` to select everything:
+
+```tsx
+import {DEFAULT} from '@motion-canvas/core';
+
+yield* code().selection(DEFAULT, 0.5);
+```
+
+---
+
+## Finding ranges programmatically
+
+The `Code` component provides methods to locate code ranges by pattern:
+
+```tsx
+// Find all occurrences of a string
+const ranges = code().findAllRanges('console');
+
+// Find with a regular expression
+const asyncRanges = code().findAllRanges(/async\s+function/g);
+
+// Find the first occurrence
+const firstRange = code().findFirstRange('return');
+
+// Find the last occurrence
+const lastRange = code().findLastRange('return');
+```
+
+Ranges can be passed directly to `selection`:
+
+```tsx
+yield* code().selection(code().findAllRanges('log'), 0.5);
+```
+
+---
+
+## Getting bounding boxes
+
+Use `getSelectionBBox` to obtain the screen-space bounding boxes of a selection — useful for positioning overlays or annotations:
+
+```tsx
+const boxes = code().getSelectionBBox(word(1, 2, 7));
+// boxes is BBox[] — one per line of the selection
+```
+
+`getPointBBox(point)` returns the bounding box of a single character:
+
+```tsx
+const charBox = code().getPointBBox([1, 5]); // line 1, column 5
+```
+
+---
+
+## Setting up a highlighter
+
+The `Code` component needs a `CodeHighlighter` to colorize tokens. Motion Canvas ships with a `LezerHighlighter` based on the [Lezer](https://lezer.codemirror.net/) parser:
+
+```tsx
+// src/project.ts
+import {Code} from '@motion-canvas/2d';
+import {LezerHighlighter} from '@motion-canvas/2d';
+import {parser as typescriptParser} from '@lezer/javascript';
+
+Code.defaultHighlighter = new LezerHighlighter(typescriptParser);
+```
+
+Setting `Code.defaultHighlighter` applies to all `Code` nodes unless they override `highlighter` individually. You can configure per-node highlighters by passing the `highlighter` prop:
+
+```tsx
+import {parser as pythonParser} from '@lezer/python';
+
+<Code
+  highlighter={new LezerHighlighter(pythonParser)}
+  code={'def hello():\n    print("hi")'}
+/>
+```
+
+---
+
+## Standalone code signals
+
+You can create a `CodeSignal` outside a `Code` component and use it to drive multiple nodes or share code state across scenes:
+
+```tsx
+import {Code} from '@motion-canvas/2d';
+
+const sharedCode = Code.createSignal(`const x = 1;`);
+
+// Later, animate the signal independently
+yield* sharedCode(`const x = 42;`, 1);
+```
+
+---
+
+## Custom draw hooks (experimental)
+
+The `drawHooks` prop exposes a `token` hook that overrides how individual tokens are rendered. This allows custom visual effects on unselected code:
+
+```tsx
+<Code
+  drawHooks={{
+    token(ctx, text, position, color, selection) {
+      // selection: 0 = unselected, 1 = selected
+      ctx.globalAlpha *= selection > 0.5 ? 1 : 0.15;
+      ctx.filter = selection > 0.5 ? 'none' : 'blur(2px)';
+      ctx.fillStyle = color;
+      ctx.fillText(text, position.x, position.y);
+    },
+  }}
+  code={`...`}
+/>
+```
+
+<Warning>
+`drawHooks` is marked experimental. You must enable experimental features in your project configuration for custom hooks to take effect.
+</Warning>

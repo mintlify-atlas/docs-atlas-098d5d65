@@ -1,0 +1,208 @@
+---
+title: "Spawners"
+description: "Reactively create and destroy child nodes at runtime using spawner functions."
+---
+
+<Warning>
+Spawners are implemented using signals and are subject to signals' lazy
+evaluation semantics, which can make their behaviour unpredictable in complex
+animations. Consider using signals with `createEffect` instead
+where possible. Spawners will be reimplemented on top of effects in a future
+version.
+</Warning>
+
+A **spawner** is a function that returns an array of child nodes. When you pass
+a function — rather than a static array — as the children of a node, Motion
+Canvas treats it as a reactive child factory. The function is re-evaluated
+whenever its signal dependencies change, adding or removing children as needed.
+
+---
+
+## The problem: static children are not reactive
+
+```tsx
+import {makeScene2D, Layout, Circle} from '@motion-canvas/2d';
+import {createSignal, range} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const count = createSignal(10);
+
+  view.add(
+    <Layout layout>
+      {range(count()).map(() => <Circle size={32} fill="white" />)}
+    </Layout>,
+  );
+
+  // Changing count does NOT update the circles — they were created once
+  yield* count(3, 2);
+});
+```
+
+`range(count())` is called once at setup time and produces a fixed array of
+ten circles. Animating `count` afterwards has no effect on the DOM because
+the children were already committed as a static list.
+
+---
+
+## The solution: wrap children in a function
+
+Turning the child expression into an arrow function makes it a spawner:
+
+```tsx
+view.add(
+  <Layout layout>
+    {() => range(count()).map(() => <Circle size={32} fill="white" />)}
+  </Layout>,
+);
+```
+
+Like any other signal computation, the function tracks its dependencies and
+re-runs automatically whenever `count` changes. Circles are created and
+destroyed reactively.
+
+```tsx title="full example"
+import {makeScene2D, Layout, Circle} from '@motion-canvas/2d';
+import {createSignal, linear, range} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const count = createSignal(10);
+
+  view.add(
+    <Layout layout>
+      {() => range(count()).map(() => <Circle size={32} fill="white" />)}
+    </Layout>,
+  );
+
+  yield* count(3, 2, linear).wait(1).back(2);
+});
+```
+
+---
+
+## Performance: object pooling
+
+Creating and garbage-collecting JSX nodes on every frame is expensive. If
+`count` changes every frame — for example, in a particle system — pre-allocate
+a pool and slice it instead:
+
+```tsx
+import {makeScene2D, Layout, Circle} from '@motion-canvas/2d';
+import {createSignal, range, createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const count = createSignal(10);
+
+  // Allocate the maximum number of nodes upfront
+  const pool = range(64).map(i => (
+    <Circle x={i * 40} size={32} fill="lightseagreen" />
+  ));
+
+  const layout = createRef<Layout>();
+  view.add(
+    <Layout layout ref={layout}>
+      {() => pool.slice(0, count())}
+    </Layout>,
+  );
+
+  yield* count(64, 3, linear).back(3);
+});
+```
+
+Nodes outside the current `count` are simply detached; nodes inside it are
+reused without re-creation.
+
+<Note>
+Never manipulate the pool array directly after the spawner is registered.
+Use the parent node's helper methods to read back the live children.
+</Note>
+
+---
+
+## Working with spawned children
+
+After nodes are spawned you can retrieve them through the parent:
+
+```tsx
+// Get the current live children as typed references
+const circles = layout().childrenAs<Circle>();
+
+yield* all(
+  ...circles.map(circle => circle.scale(1.5, 0.5).to(1, 0.5)),
+);
+```
+
+<Warning>
+References returned by `childrenAs()` or `children()` become **stale** when
+the spawner next fires and changes the child count. Do not cache these arrays
+across animation steps where `count` may change — call `children()` again to
+get fresh references.
+</Warning>
+
+---
+
+## Use cases
+
+<AccordionGroup>
+  <Accordion title="Particle systems">
+
+Pool a large number of small nodes and drive their count (and individual
+properties) with signals to simulate particles without per-frame allocation:
+
+```tsx
+const active = createSignal(0);
+const pool = range(200).map(() => (
+  <Circle size={8} fill="orange" opacity={0.8} />
+));
+
+view.add(
+  <Node>
+    {() => pool.slice(0, active())}
+  </Node>,
+);
+
+yield* active(200, 4, linear); // emit 200 particles over 4 s
+```
+
+  </Accordion>
+  <Accordion title="Dynamic lists">
+
+Render a list whose length is determined at runtime — useful when the data
+comes from a signal or project variable:
+
+```tsx
+const items = createSignal(['Alpha', 'Beta', 'Gamma']);
+
+view.add(
+  <Layout direction="column" gap={16}>
+    {() =>
+      items().map(label => (
+        <Txt text={label} fill="white" fontSize={32} />
+      ))
+    }
+  </Layout>,
+);
+
+// Append an item reactively
+yield* waitFor(1);
+items([...items(), 'Delta']);
+```
+
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Relationship to signals
+
+A spawner is syntactic sugar for a signal whose value is an array of nodes.
+Everything you know about [signals](/concepts/signals) applies:
+
+- The function is **lazy** — it runs only when the parent queries its children.
+- It **tracks dependencies** automatically — any signal read inside the
+  function becomes a dependency.
+- It **does not run synchronously** when a dependency changes — it runs the
+  next time the scene graph is evaluated.
+
+This lazy evaluation is what makes spawners occasionally unpredictable in
+complex scenarios. If you find yourself fighting the evaluation order, reach
+for `effect()` or `computed()` instead.

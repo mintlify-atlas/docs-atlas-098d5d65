@@ -1,0 +1,266 @@
+---
+title: "Custom shaders"
+description: "Apply GLSL fragment shaders to any node using the shaders property and WebGL."
+---
+
+<Warning>
+Shader support is experimental. The API may change in future releases.
+</Warning>
+
+Shaders let you apply arbitrary WebGL effects — colour grading, distortion,
+blending, procedural textures — to any node in your scene. The effect is
+applied as a post-process step after the node and its children are rasterised.
+
+---
+
+## Applying a shader to a node
+
+Set the `shaders` property on any node to a GLSL string (or an imported `.glsl`
+file) to activate the effect:
+
+```tsx title="src/scenes/example.tsx"
+import {makeScene2D, Circle} from '@motion-canvas/2d';
+import myShader from './myShader.glsl';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Circle
+      size={200}
+      fill="lightseagreen"
+      shaders={myShader}
+    />,
+  );
+});
+```
+
+```glsl title="src/myShader.glsl"
+#version 300 es
+precision highp float;
+
+#include "@motion-canvas/core/shaders/common.glsl"
+
+void main() {
+    // Sample the node as rendered
+    outColor = texture(sourceTexture, sourceUV);
+    // Invert RGB channels
+    outColor.rgb = 1.0 - outColor.rgb;
+}
+```
+
+<Tip>
+Import `.glsl` files directly in TypeScript. The Vite plugin pre-processes
+them (resolving `#include` directives) and returns the final GLSL string.
+</Tip>
+
+---
+
+## Default uniforms
+
+Every shader automatically receives the following inputs. Include them by
+adding `#include "@motion-canvas/core/shaders/common.glsl"` at the top of
+your shader.
+
+### Varyings (interpolated per fragment)
+
+| Name | Type | Description |
+|------|------|-------------|
+| `screenUV` | `vec2` | Fragment position in screen space `[0, 1]`. |
+| `sourceUV` | `vec2` | Fragment position in the source node's texture space. |
+| `destinationUV` | `vec2` | Fragment position in the destination (already-rendered scene) texture space. |
+
+### Uniforms
+
+| Name | Type | Description |
+|------|------|-------------|
+| `sourceTexture` | `sampler2D` | The node being rendered (after caching). |
+| `destinationTexture` | `sampler2D` | Everything already drawn to the screen behind this node. |
+| `sourceMatrix` | `mat4` | Transform from source space to screen space. |
+| `destinationMatrix` | `mat4` | Transform from screen space to destination texture space. |
+| `time` | `float` | Current animation time in seconds. |
+| `deltaTime` | `float` | Time since the previous frame in seconds. |
+| `framerate` | `float` | Target framerate of the project. |
+| `frame` | `int` | Current frame index. |
+| `resolution` | `vec2` | Scene size in pixels. |
+
+### Output
+
+| Name | Type | Description |
+|------|------|-------------|
+| `outColor` | `vec4` | The final RGBA colour written to the framebuffer. |
+
+---
+
+## Source and destination
+
+The mental model mirrors the browser's
+[`globalCompositeOperation`](https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/globalCompositeOperation):
+
+- `sourceTexture` / `sourceUV` — the node itself (and its subtree), composited
+  in isolation before the shader runs.
+- `destinationTexture` / `destinationUV` — everything already rendered to the
+  scene behind this node.
+
+You can blend the two textures freely to achieve custom composite modes, glow
+effects, or screen-space reflections.
+
+```glsl title="multiply blend example"
+#version 300 es
+precision highp float;
+
+#include "@motion-canvas/core/shaders/common.glsl"
+
+void main() {
+    vec4 src = texture(sourceTexture, sourceUV);
+    vec4 dst = texture(destinationTexture, destinationUV);
+    outColor = src * dst;
+}
+```
+
+---
+
+## Custom uniforms
+
+Replace the bare shader string with a configuration object to pass your own
+uniforms:
+
+```tsx title="src/scenes/example.tsx"
+import {makeScene2D, Circle} from '@motion-canvas/2d';
+import {Vector2, Color} from '@motion-canvas/core';
+import myShader from './myShader.glsl';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Circle
+      size={200}
+      fill="lightseagreen"
+      shaders={{
+        fragment: myShader,
+        uniforms: {
+          myFloat: 0.5,
+          myVec2: new Vector2(2, 5),
+          myColor: new Color('royalblue'),
+        },
+      }}
+    />,
+  );
+});
+```
+
+Declare the matching uniforms in your GLSL file:
+
+```glsl title="src/myShader.glsl"
+#version 300 es
+precision highp float;
+
+#include "@motion-canvas/core/shaders/common.glsl"
+
+uniform float myFloat;
+uniform vec2  myVec2;
+uniform vec4  myColor;  // Color is mapped to vec4
+
+void main() {
+    outColor = texture(sourceTexture, sourceUV);
+    outColor.rgb = mix(outColor.rgb, myColor.rgb, myFloat);
+}
+```
+
+### Type mapping
+
+The GLSL type is inferred automatically from the TypeScript value:
+
+| TypeScript value | GLSL type |
+|------------------|-----------|
+| `number` | `float` |
+| `[number, number]` | `vec2` |
+| `[number, number, number]` | `vec3` |
+| `[number, number, number, number]` | `vec4` |
+| `Color` | `vec4` |
+| `Vector2` | `vec2` |
+| `BBox` | `vec4` |
+| `Spacing` | `vec4` |
+
+You can also pass a custom class by implementing the `WebGLConvertible`
+interface — it must return a flat `number[]` that maps to the target GLSL type.
+
+---
+
+## The GLSL preprocessor
+
+Motion Canvas includes a lightweight preprocessor that resolves `#include`
+directives before the shader is compiled:
+
+```glsl
+// Relative path
+#include "../utils/noise.glsl"
+
+// Package path (resolved via Node module resolution)
+#include "@motion-canvas/core/shaders/common.glsl"
+```
+
+Each file is included at most once per shader — no `#ifdef` guards needed.
+
+---
+
+## Caching and cache padding
+
+A node with a shader is **automatically cached**: its subtree is rasterised to
+an off-screen texture first so the shader can read `sourceTexture`. Caching
+requires Motion Canvas to know the rendered bounds of the node.
+
+Built-in effects (shadows, strokes, filters) are accounted for automatically.
+If your shader reads pixels outside the logical node bounds — for example, a
+blur that samples neighbouring pixels — you must increase the cache area
+manually:
+
+```tsx
+<Circle
+  size={200}
+  fill="lightseagreen"
+  cachePadding={32}   // expand the cached region by 32 px on every side
+  shaders={blurShader}
+/>
+```
+
+### View-level cache padding
+
+By default the cache is clipped to the visible viewport. A node that extends
+partially off-screen may be cut off. Increase `cachePadding` on the root
+`view` to add a buffer around the visible area:
+
+```tsx
+view.cachePadding(64);
+```
+
+---
+
+## Animated uniforms
+
+Because `shaders` is a regular node property, you can drive custom uniforms
+with signals:
+
+```tsx
+import {makeScene2D, Rect} from '@motion-canvas/2d';
+import {createSignal} from '@motion-canvas/core';
+import warpShader from './warp.glsl';
+
+export default makeScene2D(function* (view) {
+  const strength = createSignal(0);
+
+  view.add(
+    <Rect
+      size={300}
+      fill="#3d5afe"
+      shaders={() => ({
+        fragment: warpShader,
+        uniforms: {strength: strength()},
+      })}
+    />,
+  );
+
+  yield* strength(1, 2); // animate the uniform over 2 seconds
+});
+```
+
+The shader configuration is re-evaluated whenever `strength` changes because
+it is wrapped in a reactive arrow function. See [Signals](/concepts/signals)
+for more on reactive values.

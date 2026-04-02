@@ -1,0 +1,603 @@
+---
+title: "Components"
+description: "Reference for all exported components from the @motion-canvas/2d package."
+keywords: ["components", "2d", "node", "circle", "rect", "line", "polygon", "txt", "img", "video", "camera"]
+---
+
+All components are exported from `@motion-canvas/2d`. Every component extends `Node` and inherits its transform, opacity, and filter props.
+
+<Tip>
+  Looking for a conceptual overview? See [Shapes](/components/shapes), [Text & Media](/components/text-and-media), and [Curves & Paths](/components/curves-and-paths).
+</Tip>
+
+## Inheritance chain
+
+```
+Node → Layout → Shape → Curve → Circle / Rect / Line / Polygon / …
+                       ↘ Txt
+              ↘ Img / Video (extend Rect)
+Node → Camera
+```
+
+---
+
+## Node
+
+The base class for every scene object. All other components inherit these props.
+
+```tsx
+import {Node, makeScene2D} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Node
+      x={0}
+      y={0}
+      rotation={45}
+      scale={1.5}
+      opacity={0.8}
+    />
+  );
+});
+```
+
+<AccordionGroup>
+  <Accordion title="NodeProps">
+    <ParamField path="x" type="SignalValue<number>" default="0">
+      Horizontal position in the parent's local space.
+    </ParamField>
+    <ParamField path="y" type="SignalValue<number>" default="0">
+      Vertical position in the parent's local space.
+    </ParamField>
+    <ParamField path="position" type="SignalValue<PossibleVector2>" default="[0, 0]">
+      Position as a `[x, y]` tuple or `Vector2`. Overridden by `x`/`y` if both are set.
+    </ParamField>
+    <ParamField path="rotation" type="SignalValue<number>" default="0">
+      Rotation in degrees.
+    </ParamField>
+    <ParamField path="scale" type="SignalValue<PossibleVector2>" default="1">
+      Uniform or per-axis scale. Accepts a number or `[sx, sy]` tuple.
+    </ParamField>
+    <ParamField path="scaleX" type="SignalValue<number>" default="1">
+      Horizontal scale factor.
+    </ParamField>
+    <ParamField path="scaleY" type="SignalValue<number>" default="1">
+      Vertical scale factor.
+    </ParamField>
+    <ParamField path="skewX" type="SignalValue<number>" default="0">
+      Horizontal skew in degrees.
+    </ParamField>
+    <ParamField path="skewY" type="SignalValue<number>" default="0">
+      Vertical skew in degrees.
+    </ParamField>
+    <ParamField path="zIndex" type="SignalValue<number>" default="0">
+      Stacking order among siblings.
+    </ParamField>
+    <ParamField path="opacity" type="SignalValue<number>" default="1">
+      Transparency from `0` (invisible) to `1` (opaque).
+    </ParamField>
+    <ParamField path="filters" type="SignalValue<Filter[]>">
+      CSS-style filter list (blur, brightness, contrast, etc.).
+    </ParamField>
+    <ParamField path="shadowColor" type="SignalValue<PossibleColor>">
+      Drop-shadow color.
+    </ParamField>
+    <ParamField path="shadowBlur" type="SignalValue<number>" default="0">
+      Drop-shadow blur radius.
+    </ParamField>
+    <ParamField path="shadowOffset" type="SignalValue<PossibleVector2>" default="[0, 0]">
+      Drop-shadow `[x, y]` offset.
+    </ParamField>
+    <ParamField path="cache" type="SignalValue<boolean>" default="false">
+      Render this node to an off-screen canvas before compositing.
+    </ParamField>
+    <ParamField path="composite" type="SignalValue<boolean>" default="false">
+      Isolate this node into its own compositing layer.
+    </ParamField>
+    <ParamField path="compositeOperation" type="SignalValue<GlobalCompositeOperation>" default="'source-over'">
+      Canvas composite operation applied to this node.
+    </ParamField>
+    <ParamField path="ref" type="ReferenceReceiver<any>">
+      Attach a `createRef()` reference to this node.
+    </ParamField>
+    <ParamField path="children" type="SignalValue<ComponentChildren>">
+      Child nodes.
+    </ParamField>
+    <ParamField path="key" type="string">
+      Stable identifier used by the editor inspector.
+    </ParamField>
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Shape props
+
+`Shape` extends `Layout` (which extends `Node`) and adds fill/stroke styling. All shape components (`Circle`, `Rect`, `Line`, `Polygon`, etc.) inherit these props in addition to `NodeProps`.
+
+<AccordionGroup>
+  <Accordion title="ShapeProps">
+    <ParamField path="fill" type="SignalValue<PossibleCanvasStyle>">
+      Fill color or gradient. Accepts CSS color strings, `Color`, `Gradient`, or `Pattern`.
+    </ParamField>
+    <ParamField path="stroke" type="SignalValue<PossibleCanvasStyle>">
+      Stroke (outline) color or gradient.
+    </ParamField>
+    <ParamField path="lineWidth" type="SignalValue<number>" default="0">
+      Stroke width in pixels.
+    </ParamField>
+    <ParamField path="lineJoin" type="SignalValue<CanvasLineJoin>" default="'miter'">
+      Join style: `'miter'`, `'round'`, or `'bevel'`.
+    </ParamField>
+    <ParamField path="lineCap" type="SignalValue<CanvasLineCap>" default="'butt'">
+      Cap style: `'butt'`, `'round'`, or `'square'`.
+    </ParamField>
+    <ParamField path="lineDash" type="SignalValue<number[]>" default="[]">
+      Dash pattern as an array of lengths, e.g. `[8, 4]`.
+    </ParamField>
+    <ParamField path="lineDashOffset" type="SignalValue<number>" default="0">
+      Offset into the dash pattern.
+    </ParamField>
+    <ParamField path="strokeFirst" type="SignalValue<boolean>" default="false">
+      Draw stroke before fill (reverses paint order).
+    </ParamField>
+    <ParamField path="antialiased" type="SignalValue<boolean>" default="true">
+      Enable anti-aliasing for this shape.
+    </ParamField>
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Basic shapes
+
+<AccordionGroup>
+  <Accordion title="Circle">
+    A node for drawing circles, ellipses, arcs, and sectors.
+
+    ```tsx
+    import {Circle, makeScene2D} from '@motion-canvas/2d';
+    import {createRef} from '@motion-canvas/core';
+
+    export default makeScene2D(function* (view) {
+      const circle = createRef<Circle>();
+      view.add(
+        <Circle
+          ref={circle}
+          size={160}
+          fill={'lightseagreen'}
+          stroke={'white'}
+          lineWidth={4}
+        />
+      );
+
+      // Animate as an arc
+      yield* circle().endAngle(270, 1);
+    });
+    ```
+
+    **Props** (in addition to `ShapeProps`):
+
+    <ParamField path="startAngle" type="SignalValue<number>" default="0">
+      Starting angle in degrees for a sector or arc.
+    </ParamField>
+    <ParamField path="endAngle" type="SignalValue<number>" default="360">
+      Ending angle in degrees.
+    </ParamField>
+    <ParamField path="counterclockwise" type="SignalValue<boolean>" default="false">
+      Draw the arc/sector counter-clockwise.
+    </ParamField>
+    <ParamField path="closed" type="SignalValue<boolean>" default="false">
+      Connect the arc endpoints to the center, creating a sector (pie slice) shape.
+    </ParamField>
+  </Accordion>
+
+  <Accordion title="Rect">
+    A node for drawing rectangles with optional rounded corners.
+
+    ```tsx
+    import {Rect, makeScene2D} from '@motion-canvas/2d';
+
+    export default makeScene2D(function* (view) {
+      view.add(
+        <Rect
+          width={300}
+          height={200}
+          fill={'#1a1a2e'}
+          stroke={'#e94560'}
+          lineWidth={3}
+          radius={16}
+          smoothCorners
+        />
+      );
+    });
+    ```
+
+    **Props** (in addition to `ShapeProps`):
+
+    <ParamField path="radius" type="SignalValue<PossibleSpacing>" default="0">
+      Corner radius. A single number applies to all corners. An array of 2–4 numbers sets per-corner radii: `[topLeft, topRight, bottomRight, bottomLeft]`.
+    </ParamField>
+    <ParamField path="smoothCorners" type="SignalValue<boolean>" default="false">
+      Use continuous Bézier curves for corners instead of quarter circles (Apple-style squircle).
+    </ParamField>
+    <ParamField path="cornerSharpness" type="SignalValue<number>" default="0.6">
+      Controls sharpness when `smoothCorners` is enabled. `0` is squared, higher values are rounder.
+    </ParamField>
+  </Accordion>
+
+  <Accordion title="Polygon">
+    A node for drawing regular polygons (triangles, hexagons, etc.).
+
+    ```tsx
+    import {Polygon, makeScene2D} from '@motion-canvas/2d';
+    import {createRef} from '@motion-canvas/core';
+
+    export default makeScene2D(function* (view) {
+      const poly = createRef<Polygon>();
+      view.add(
+        <Polygon ref={poly} sides={6} size={160} fill={'lightseagreen'} />
+      );
+
+      yield* poly().sides(3, 1).to(6, 1);
+    });
+    ```
+
+    **Props** (in addition to `ShapeProps`):
+
+    <ParamField path="sides" type="SignalValue<number>" default="6">
+      Number of sides. Animatable — fractional values smoothly transition between polygon shapes.
+    </ParamField>
+    <ParamField path="radius" type="SignalValue<number>" default="0">
+      Radius for rounding polygon corners.
+    </ParamField>
+  </Accordion>
+
+  <Accordion title="Ray">
+    A node for drawing a line between two points using absolute world coordinates.
+
+    ```tsx
+    import {Ray, makeScene2D} from '@motion-canvas/2d';
+
+    export default makeScene2D(function* (view) {
+      view.add(
+        <Ray
+          from={[-200, 0]}
+          to={[200, 0]}
+          stroke={'white'}
+          lineWidth={4}
+          endArrow
+        />
+      );
+    });
+    ```
+
+    **Props** (in addition to `ShapeProps` + `CurveProps`):
+
+    <ParamField path="from" type="SignalValue<PossibleVector2>" default="[0, 0]">
+      Start point in local space.
+    </ParamField>
+    <ParamField path="to" type="SignalValue<PossibleVector2>" default="[0, 0]">
+      End point in local space.
+    </ParamField>
+    <ParamField path="fromX" type="SignalValue<number>" default="0">
+      X component of the start point.
+    </ParamField>
+    <ParamField path="fromY" type="SignalValue<number>" default="0">
+      Y component of the start point.
+    </ParamField>
+    <ParamField path="toX" type="SignalValue<number>" default="0">
+      X component of the end point.
+    </ParamField>
+    <ParamField path="toY" type="SignalValue<number>" default="0">
+      Y component of the end point.
+    </ParamField>
+  </Accordion>
+
+  <Accordion title="Grid">
+    A node for drawing a reference grid.
+
+    ```tsx
+    import {Grid, makeScene2D} from '@motion-canvas/2d';
+
+    export default makeScene2D(function* (view) {
+      view.add(
+        <Grid
+          width={960}
+          height={540}
+          spacing={80}
+          stroke={'rgba(255,255,255,0.1)'}
+          lineWidth={1}
+        />
+      );
+    });
+    ```
+
+    **Props** (in addition to `ShapeProps`):
+
+    <ParamField path="spacing" type="SignalValue<PossibleVector2>" default="80">
+      Distance between grid lines. A single number applies both axes; a `[x, y]` tuple sets them independently.
+    </ParamField>
+    <ParamField path="start" type="SignalValue<number>" default="0">
+      Grid draw start (0–1) for draw-on animation.
+    </ParamField>
+    <ParamField path="end" type="SignalValue<number>" default="1">
+      Grid draw end (0–1).
+    </ParamField>
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Text & media
+
+<AccordionGroup>
+  <Accordion title="Txt">
+    A node for rendering text. Inherits typography props from `Layout` (`fontFamily`, `fontSize`, `fontWeight`, `fontStyle`, `lineHeight`, `letterSpacing`).
+
+    `Txt` supports nested `<Txt>` children for inline mixed styling.
+
+    ```tsx
+    import {Txt, makeScene2D} from '@motion-canvas/2d';
+
+    export default makeScene2D(function* (view) {
+      view.add(
+        <Txt
+          fontSize={48}
+          fontFamily={'JetBrains Mono'}
+          fill={'white'}
+        >
+          Hello, <Txt fill={'lightseagreen'}>world</Txt>!
+        </Txt>
+      );
+    });
+    ```
+
+    **Props** (in addition to `ShapeProps`):
+
+    <ParamField path="text" type="SignalValue<string>" default="''">
+      Text content. Can also be set as JSX children.
+    </ParamField>
+
+    **Static helpers:**
+
+    - `Txt.b(props)` — creates a bold node (`fontWeight: 700`).
+    - `Txt.i(props)` — creates an italic node (`fontStyle: 'italic'`).
+  </Accordion>
+
+  <Accordion title="Img">
+    A node for displaying images. Extends `Rect`, so it supports `radius`, `smoothCorners`, `fill`, and `stroke` as a border.
+
+    ```tsx
+    import {Img, makeScene2D} from '@motion-canvas/2d';
+    import logo from './logo.png';
+
+    export default makeScene2D(function* (view) {
+      view.add(
+        <Img
+          src={logo}
+          width={300}
+          radius={12}
+        />
+      );
+    });
+    ```
+
+    **Props** (in addition to `RectProps`):
+
+    <ParamField path="src" type="SignalValue<string | null>" required>
+      Image URL or imported asset. Local imports are recommended for HMR support.
+    </ParamField>
+    <ParamField path="alpha" type="SignalValue<number>" default="1">
+      Opacity of the image pixels only (does not affect fill, stroke, or children).
+    </ParamField>
+    <ParamField path="smoothing" type="SignalValue<boolean>" default="true">
+      Bilinear image smoothing. Set to `false` for a pixelated look.
+    </ParamField>
+
+    **Methods:**
+
+    - `getColorAtPoint(position)` — samples the image color at a local-space position.
+    - `getPixelColor(position)` — samples at a specific pixel coordinate.
+    - `naturalSize()` — returns the source image dimensions as `Vector2`.
+  </Accordion>
+
+  <Accordion title="Video">
+    A node for displaying video files. Extends `Rect`. Playback is synchronized to the animation timeline.
+
+    ```tsx
+    import {Video, makeScene2D} from '@motion-canvas/2d';
+    import clip from './intro.mp4';
+
+    export default makeScene2D(function* (view) {
+      view.add(
+        <Video src={clip} width={640} play />
+      );
+    });
+    ```
+
+    **Props** (in addition to `RectProps`):
+
+    <ParamField path="src" type="SignalValue<string>" required>
+      Video URL or imported asset.
+    </ParamField>
+    <ParamField path="alpha" type="SignalValue<number>" default="1">
+      Opacity of the video pixels only.
+    </ParamField>
+    <ParamField path="smoothing" type="SignalValue<boolean>" default="true">
+      Bilinear smoothing.
+    </ParamField>
+    <ParamField path="loop" type="SignalValue<boolean>" default="false">
+      Loop the video when it reaches its end.
+    </ParamField>
+    <ParamField path="playbackRate" type="number" default="1">
+      Playback speed multiplier.
+    </ParamField>
+    <ParamField path="time" type="SignalValue<number>" default="0">
+      Current playback position in seconds.
+    </ParamField>
+    <ParamField path="play" type="boolean">
+      If `true`, start playback immediately on mount.
+    </ParamField>
+
+    **Methods:**
+
+    - `play()` — start playback.
+    - `pause()` — pause and save the current time.
+    - `seek(time)` — jump to a time in seconds.
+    - `getCurrentTime()` — returns current playback time.
+    - `getDuration()` — returns total video duration.
+  </Accordion>
+
+  <Accordion title="SVG">
+    A node for rendering inline SVG markup or external `.svg` files.
+
+    ```tsx
+    import {SVG, makeScene2D} from '@motion-canvas/2d';
+    import icon from './icon.svg';
+
+    export default makeScene2D(function* (view) {
+      view.add(
+        <SVG src={icon} width={100} />
+      );
+    });
+    ```
+
+    **Key props:**
+
+    <ParamField path="svg" type="SignalValue<string>">
+      Inline SVG markup string.
+    </ParamField>
+    <ParamField path="src" type="SignalValue<string>">
+      Path to an external SVG file.
+    </ParamField>
+  </Accordion>
+
+  <Accordion title="Icon">
+    Renders a single icon from the [Iconify](https://iconify.design/) collection.
+
+    ```tsx
+    import {Icon, makeScene2D} from '@motion-canvas/2d';
+
+    export default makeScene2D(function* (view) {
+      view.add(
+        <Icon icon={'mdi:heart'} size={64} color={'hotpink'} />
+      );
+    });
+    ```
+
+    **Key props:**
+
+    <ParamField path="icon" type="SignalValue<string>" required>
+      Iconify icon identifier in the format `collection:name`.
+    </ParamField>
+    <ParamField path="size" type="SignalValue<number>" default="48">
+      Icon size in pixels.
+    </ParamField>
+    <ParamField path="color" type="SignalValue<PossibleColor>">
+      Icon fill color.
+    </ParamField>
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Code & math
+
+<AccordionGroup>
+  <Accordion title="Code">
+    A node for displaying syntax-highlighted code blocks with animated transitions.
+
+    ```tsx
+    import {Code, makeScene2D} from '@motion-canvas/2d';
+    import {createRef} from '@motion-canvas/core';
+
+    export default makeScene2D(function* (view) {
+      const code = createRef<Code>();
+      view.add(
+        <Code
+          ref={code}
+          language={'typescript'}
+          fontSize={24}
+          code={`function hello() {\n  return 'world';\n}`}
+        />
+      );
+
+      yield* code().code.append(`\nhello();`, 1);
+    });
+    ```
+
+    See [Code blocks](/components/code-blocks) for full documentation of the code animation API.
+  </Accordion>
+
+  <Accordion title="Latex">
+    Renders a LaTeX math expression as an SVG.
+
+    ```tsx
+    import {Latex, makeScene2D} from '@motion-canvas/2d';
+
+    export default makeScene2D(function* (view) {
+      view.add(
+        <Latex
+          tex={'E = mc^2'}
+          height={80}
+          fill={'white'}
+        />
+      );
+    });
+    ```
+
+    **Key props:**
+
+    <ParamField path="tex" type="SignalValue<string>" required>
+      LaTeX expression string.
+    </ParamField>
+    <ParamField path="renderProps" type="SignalValue<object>">
+      Options forwarded to the MathJax renderer.
+    </ParamField>
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Camera
+
+An orthographic camera that transforms the view of its children.
+
+```tsx
+import {Camera, Rect, Circle, makeScene2D} from '@motion-canvas/2d';
+import {all, createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const camera = createRef<Camera>();
+  const target = createRef<Rect>();
+
+  view.add(
+    <Camera ref={camera}>
+      <Rect ref={target} fill={'lightseagreen'} size={100} position={[200, -100]} />
+      <Circle fill={'hotpink'} size={80} position={[-150, 80]} />
+    </Camera>
+  );
+
+  yield* all(
+    camera().centerOn(target(), 2),
+    camera().zoom(2, 2),
+  );
+  yield* camera().reset(1);
+});
+```
+
+<ParamField path="zoom" type="SignalValue<number>" default="1">
+  Camera zoom level. Values greater than `1` zoom in.
+</ParamField>
+
+**Methods:**
+
+- `centerOn(nodeOrPosition, duration, timingFn?)` — pan to a node or `[x, y]` position.
+- `reset(duration, timingFn?)` — animate back to the original position, zoom, and rotation.
+- `followCurve(curve, duration, timingFn?)` — move the camera along a `Curve` node.
+- `followCurveWithRotation(curve, duration, timingFn?)` — move and rotate to follow the curve's tangent.
+
+<Note>
+  `Camera` renders its children in a separate scene node. Use `Camera.Stage` for a clipped, reusable camera viewport.
+</Note>

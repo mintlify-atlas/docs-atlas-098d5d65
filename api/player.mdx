@@ -1,0 +1,201 @@
+---
+title: "Player"
+description: "Embed Motion Canvas animations in any webpage with the <motion-canvas-player> custom element."
+keywords: ["player", "embed", "web component", "custom element", "motion-canvas-player", "html"]
+---
+
+`@motion-canvas/player` provides a zero-dependency custom HTML element (`<motion-canvas-player>`) for embedding Motion Canvas animations in any webpage. It requires no framework and works in plain HTML.
+
+## Installation
+
+```bash
+npm install @motion-canvas/player
+```
+
+## Basic usage
+
+Import the package once to register the custom element, then use it like any HTML tag:
+
+```html index.html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>My Animation</title>
+</head>
+<body>
+  <motion-canvas-player
+    src="/output/project.js"
+  ></motion-canvas-player>
+
+  <script type="module">
+    import '@motion-canvas/player';
+  </script>
+</body>
+</html>
+```
+
+The `src` attribute points to a compiled Motion Canvas project bundle. To produce the bundle, build your project with Vite:
+
+```bash
+npx vite build
+```
+
+---
+
+## HTML attributes
+
+The element observes the following attributes. Changing any of them at runtime re-initializes the player automatically.
+
+<ParamField path="src" type="string" required>
+  URL of the compiled project bundle (`.js`). The bundle must export a `Project` instance as its default export.
+</ParamField>
+
+<ParamField path="auto" type="string | 'hover'">
+  Controls automatic playback.
+
+  - Omit the attribute: playback is manual (click to play/pause).
+  - `auto` (attribute present, any value): play automatically on load and loop continuously.
+  - `auto="hover"`: play while the cursor is over the player, pause on mouse leave.
+
+  ```html
+  <!-- Auto-play on load -->
+  <motion-canvas-player src="/project.js" auto></motion-canvas-player>
+
+  <!-- Play on hover -->
+  <motion-canvas-player src="/project.js" auto="hover"></motion-canvas-player>
+  ```
+</ParamField>
+
+<ParamField path="quality" type="number" default="project default">
+  Resolution scale factor. `1` renders at the project's native size; `0.5` renders at half resolution.
+</ParamField>
+
+<ParamField path="width" type="number" default="project default">
+  Override the player canvas width in pixels.
+</ParamField>
+
+<ParamField path="height" type="number" default="project default">
+  Override the player canvas height in pixels.
+</ParamField>
+
+<ParamField path="variables" type="string (JSON)">
+  JSON-encoded object of project variables. These are passed to `player.setVariables()` and can be read inside the project using `useScene().variables`.
+
+  ```html
+  <motion-canvas-player
+    src="/project.js"
+    variables='{"color":"hotpink","speed":2}'
+  ></motion-canvas-player>
+  ```
+</ParamField>
+
+---
+
+## Shadow DOM parts
+
+The player uses a Shadow DOM. You can style its internal elements via CSS `::part()`:
+
+| Part | Description |
+|------|-------------|
+| `overlay` | The transparent overlay layer (click target, state indicator). |
+| `play-button` | The play/pause button that appears in the center. |
+| `message` | Error message displayed when the animation fails to load. |
+| `loader` | SVG spinner shown during loading. |
+
+```css
+motion-canvas-player::part(play-button) {
+  background-color: rgba(0, 0, 0, 0.5);
+  border-radius: 50%;
+}
+
+motion-canvas-player::part(overlay) {
+  background: linear-gradient(transparent, rgba(0,0,0,0.3));
+}
+```
+
+### `data-overlay` attribute
+
+The element sets `data-overlay` on itself while the overlay is visible (e.g., paused or hovering). Use this to style the surrounding page:
+
+```css
+motion-canvas-player[data-overlay] {
+  outline: 2px solid white;
+}
+```
+
+---
+
+## Complete embedding example
+
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Motion Canvas Demo</title>
+  <style>
+    body {
+      margin: 0;
+      background: #111;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+    }
+
+    motion-canvas-player {
+      width: 960px;
+      max-width: 100%;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    motion-canvas-player::part(play-button) {
+      opacity: 0.9;
+    }
+  </style>
+</head>
+<body>
+  <motion-canvas-player
+    src="/dist/project.js"
+    auto="hover"
+    quality="1"
+    variables='{"theme":"dark"}'
+  ></motion-canvas-player>
+
+  <script type="module">
+    import '@motion-canvas/player';
+  </script>
+</body>
+</html>
+```
+
+---
+
+## Using with a bundler
+
+If you use a bundler (Webpack, Rollup, another Vite project), import the package in your entry file:
+
+```ts main.ts
+import '@motion-canvas/player';
+```
+
+The custom element is registered globally and available for use in any HTML rendered by that page.
+
+<Note>
+  The element registers itself only once. Importing `@motion-canvas/player` multiple times is safe — subsequent imports are no-ops.
+</Note>
+
+---
+
+## Building the project bundle
+
+The `src` attribute expects a Vite-built bundle, not source files directly. Set up a `vite.config.ts` using `@motion-canvas/vite-plugin` and run:
+
+```bash
+npx vite build
+```
+
+See [Vite plugin](/api/vite-plugin) for configuration options and [Rendering](/editor/rendering) for information about the rendering pipeline.

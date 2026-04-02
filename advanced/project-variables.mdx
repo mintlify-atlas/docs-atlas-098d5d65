@@ -1,0 +1,145 @@
+---
+title: "Project variables"
+description: "Share reactive values across scenes and inject them from outside the project at runtime."
+---
+
+Project variables are named, reactive values that live outside your scene code
+but are accessible from any scene. They are ideal for things that vary between
+renders without changing the animation logic itself — colour themes, text
+content, numeric parameters, and so on.
+
+Under the hood every variable is backed by a [signal](/concepts/signals), so
+reading a variable inside a signal-aware context automatically creates a
+reactive dependency on it.
+
+---
+
+## Declaring variables in `project.ts`
+
+Pass a `variables` record to `makeProject()`:
+
+```ts title="src/project.ts"
+import {makeProject} from '@motion-canvas/core';
+import example from './scenes/example?scene';
+
+export default makeProject({
+  scenes: [example],
+  variables: {
+    circleFill: 'red',
+    circleSize: 200,
+  },
+});
+```
+
+The values here act as **defaults** — they are used when no external override
+is present.
+
+---
+
+## Reading variables in a scene
+
+Use `useScene().variables.get(name, fallback)` inside a scene generator. The
+second argument is the fallback value used when the variable has not been
+declared from the outside:
+
+```ts title="src/scenes/example.tsx"
+import {makeScene2D, Circle} from '@motion-canvas/2d';
+import {useScene} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  // Returns a getter function: () => string
+  const circleFill = useScene().variables.get('circleFill', 'blue');
+  const circleSize = useScene().variables.get('circleSize', 100);
+
+  view.add(
+    <Circle
+      size={circleSize}   // reactive — updates if the variable changes
+      fill={circleFill}   // reactive — updates if the variable changes
+    />,
+  );
+
+  yield* view.waitFor(2);
+});
+```
+
+`variables.get` returns a **getter function** (i.e. `() => T`), not the value
+itself. Pass it directly to any signal-accepting property so that the node
+stays reactive.
+
+<Note>
+`useScene()` must be called inside a scene generator or a function that runs
+within a scene context. It is not available at module scope.
+</Note>
+
+---
+
+## Animating a variable
+
+Because the getter is a signal, you can use it anywhere signals are accepted —
+including `tween` and other animation utilities:
+
+```ts
+import {makeScene2D, Circle} from '@motion-canvas/2d';
+import {useScene, tween, easeInOutCubic} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const size = useScene().variables.get('circleSize', 100);
+
+  const circle = createRef<Circle>();
+  view.add(<Circle ref={circle} size={size} fill="teal" />);
+
+  // Animate from the current variable value to 400 over 1 second
+  yield* tween(1, value => {
+    circle().size(easeInOutCubic(value, size(), 400));
+  });
+});
+```
+
+---
+
+## Injecting variables from outside the project
+
+### Via `makeProject()`
+
+The most straightforward approach — useful for build-time configuration:
+
+```ts title="src/project.ts"
+export default makeProject({
+  scenes: [example],
+  variables: {circleFill: 'hotpink'},
+});
+```
+
+### Via the `<motion-canvas-player>` web component
+
+When embedding a project in a web page using the player component, pass a
+JSON-encoded string to the `variables` attribute:
+
+```html
+<motion-canvas-player
+  src="/path/to/project.js"
+  variables='{"circleFill":"royalblue","circleSize":300}'
+></motion-canvas-player>
+```
+
+This lets you parameterise the same compiled project bundle from plain HTML,
+without rebuilding.
+
+---
+
+## How variables and signals interact
+
+The `Variables` class creates one `SimpleSignal` per variable name, lazily on
+first access. Calling `variables.get('circleFill', 'blue')` the first time
+creates the signal with either the externally supplied value or the fallback.
+Subsequent calls return the same getter.
+
+When variables are updated externally (e.g. via the player component), the
+corresponding signals are written with the new values. Any computed signals or
+node properties that depend on them are automatically invalidated and
+re-evaluated — the same reactivity model described in [Signals](/concepts/signals).
+
+<Tip>
+Because variables reset on every scene `onReset` event, they are always
+synchronised with the project configuration at the start of each playback.
+</Tip>

@@ -1,0 +1,231 @@
+---
+title: "Tweening"
+description: "Tweens animate a value from one state to another over time. Motion Canvas provides property tweens, easing functions, spring physics, and a low-level tween primitive."
+---
+
+A **tween** animates a value from one state to another over a given duration. Motion Canvas provides several ways to create tweens: directly on node properties, with easing or interpolation functions, through spring physics, or with the low-level `tween()` function for full control.
+
+## Property tweens
+
+The most common way to animate is to call a node property with a target value and a duration:
+
+```ts
+// signature: property(value, duration, easing?, interpolation?)
+yield* circle().position.x(300, 2);
+```
+
+This animates `position.x` from its current value to `300` over 2 seconds. By default, property tweens use `easeInOutCubic` as the timing function.
+
+### Chaining with `.to()`
+
+Tween calls return an object with a `.to()` method for chaining multiple animations end-to-end:
+
+```ts
+yield* circle().fill('#e13238', 2).to('#e6a700', 2);
+```
+
+### Custom easing
+
+Pass a timing function as the third argument to override the default:
+
+```ts
+import {easeOutQuad} from '@motion-canvas/core';
+
+yield* circle().fill('#e13238', 2, easeOutQuad);
+```
+
+### Custom interpolation
+
+Pass an interpolation function as the fourth argument. This is useful for complex types that need non-linear interpolation:
+
+```ts
+import {easeInOutCubic} from '@motion-canvas/core';
+import {Vector2} from '@motion-canvas/core';
+
+yield* circle().position(
+  new Vector2(300, -200),
+  2,
+  easeInOutCubic,
+  Vector2.arcLerp,  // follows a curved arc instead of a straight line
+);
+```
+
+## The `tween()` function
+
+For full control, use the `tween()` function directly. It calls a callback on every frame with a `value` ranging from `0` to `1`:
+
+```ts
+import {tween, map, easeInOutCubic} from '@motion-canvas/core';
+
+yield* tween(2, value => {
+  circle().position.x(map(-300, 300, easeInOutCubic(value)));
+});
+```
+
+**Signature:**
+
+```ts
+function* tween(
+  seconds: number,
+  onProgress: (value: number, time: number) => void,
+  onEnd?: (value: number, time: number) => void,
+): ThreadGenerator
+```
+
+- `seconds` — Duration of the tween.
+- `onProgress` — Called each frame. `value` is progress from `0` to `1`; `time` is elapsed seconds.
+- `onEnd` — Optional callback called once when the tween finishes.
+
+### The `map()` utility
+
+`map(from, to, value)` remaps a `[0, 1]` progress value to a `[from, to]` range:
+
+```ts
+map(-300, 300, 0.5); // → 0
+map(-300, 300, 1);   // → 300
+```
+
+Timing functions also accept optional `from` and `to` parameters directly, so these are equivalent:
+
+```ts
+map(-300, 300, easeInOutCubic(value));
+easeInOutCubic(value, -300, 300);
+```
+
+### Interpolating complex types
+
+For types like `Color` and `Vector2`, use their static `lerp` methods inside a `tween` callback:
+
+```ts
+import {Color} from '@motion-canvas/core';
+
+yield* tween(2, value => {
+  circle().fill(
+    Color.lerp(
+      new Color('#e6a700'),
+      new Color('#e13238'),
+      easeInOutCubic(value),
+    ),
+  );
+});
+```
+
+<Tip>
+All complex types in Motion Canvas (`Color`, `Vector2`, `BBox`, etc.) provide a static `lerp` method for interpolation.
+</Tip>
+
+## Easing functions
+
+Easing functions (also called timing functions) modify how a tween progresses over time. A constant rate of change produces unnatural motion — easing simulates inertia by accelerating and decelerating the value.
+
+All easing functions have the signature `(value: number, from?: number, to?: number) => number`.
+
+The naming convention is: `ease` + direction (`In`, `Out`, `InOut`) + curve (`Sine`, `Quad`, `Cubic`, etc.).
+
+| Function | Behavior |
+|---|---|
+| `linear` | Constant speed |
+| `easeInSine` / `easeOutSine` / `easeInOutSine` | Smooth sine curve |
+| `easeInQuad` / `easeOutQuad` / `easeInOutQuad` | Quadratic acceleration |
+| `easeInCubic` / `easeOutCubic` / `easeInOutCubic` | Cubic (default for property tweens) |
+| `easeInQuart` / `easeOutQuart` / `easeInOutQuart` | Quartic |
+| `easeInQuint` / `easeOutQuint` / `easeInOutQuint` | Quintic |
+| `easeInExpo` / `easeOutExpo` / `easeInOutExpo` | Exponential |
+| `easeInCirc` / `easeOutCirc` / `easeInOutCirc` | Circular |
+| `easeInBack` / `easeOutBack` / `easeInOutBack` | Overshoots slightly |
+| `easeInBounce` / `easeOutBounce` / `easeInOutBounce` | Bouncing effect |
+| `easeInElastic` / `easeOutElastic` / `easeInOutElastic` | Elastic/springy overshoot |
+
+For the `Back`, `Bounce`, and `Elastic` families, Motion Canvas also exports factory functions (`createEaseInBack`, `createEaseOutBounce`, etc.) that accept parameters so you can tune the effect.
+
+<Note>
+`easeIn` — speeds up from rest. `easeOut` — slows down to rest. `easeInOut` — speeds up then slows down (most natural for looping or symmetric motions).
+</Note>
+
+## Spring physics
+
+The `spring()` function animates a value using Hooke's law. Think of it as stretching a physical spring from a starting position to a resting position and letting it go.
+
+```ts
+import {spring, PlopSpring} from '@motion-canvas/core';
+
+yield* spring(PlopSpring, -400, 400, 1, value => {
+  circle().position.x(value);
+});
+```
+
+**Signature:**
+
+```ts
+// With settle tolerance:
+function* spring(
+  spring: Spring | null,
+  from: number,
+  to: number,
+  settleTolerance: number,
+  onProgress: (value: number, time: number) => void,
+  onEnd?: (value: number, time: number) => void,
+): ThreadGenerator
+
+// Without settle tolerance (defaults to 0.001):
+function* spring(
+  spring: Spring | null,
+  from: number,
+  to: number,
+  onProgress: (value: number, time: number) => void,
+  onEnd?: (value: number, time: number) => void,
+): ThreadGenerator
+```
+
+The generator runs until the spring **settles** — when both the distance from the target and the velocity are below `settleTolerance`. For positional animation, a tolerance of `1` means the spring must reach within 1 pixel of the target.
+
+### Spring description
+
+A spring is described by four properties:
+
+```ts
+const MySpring = {
+  mass: 0.04,       // inertia — how hard it is to accelerate/decelerate
+  stiffness: 10.0,  // spring coefficient (k in Hooke's law) — stiffer = faster
+  damping: 0.7,     // energy loss — 0 = oscillates forever
+  initialVelocity: 8.0, // optional starting velocity
+};
+```
+
+### Built-in spring presets
+
+| Preset | Character |
+|---|---|
+| `PlopSpring` | Quick and bouncy |
+| `SmoothSpring` | Smooth, minimal overshoot |
+| `BounceSpring` | Pronounced bounce |
+| `SwingSpring` | Swings around the target |
+| `BeatSpring` | Sharp beat |
+| `JumpSpring` | Jump with bounce on landing |
+| `StrikeSpring` | Fast strike |
+
+Pass `null` as the spring to use a built-in default (`mass: 0.05, stiffness: 10, damping: 0.5`).
+
+## Saving and restoring states
+
+Nodes have a `save()` and `restore()` method for snapshotting and restoring state:
+
+```ts
+circle().save();
+yield* circle().position(new Vector2(300, -200), 2);
+yield* circle().restore(1); // animate back to saved state over 1s
+```
+
+You can optionally pass a timing function to `restore()`:
+
+```ts
+yield* circle().restore(1, linear);
+```
+
+States are stored on a stack — calling `save()` multiple times stacks snapshots, and each `restore()` pops the most recent one.
+
+## What's next
+
+- [Animation flow](/concepts/flow) — Combine tweens with `all`, `chain`, `sequence`, and other flow utilities.
+- [Signals](/concepts/signals) — Understand the reactive system underlying every property tween.
+- [API reference: tweening](/api/core/tweening) — Full signatures for all easing functions, `tween()`, `spring()`, and `map()`.

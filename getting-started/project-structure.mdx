@@ -1,0 +1,243 @@
+---
+title: "Project structure"
+description: "A tour of every file and folder created when you scaffold a Motion Canvas project."
+keywords: ["project structure", "vite config", "project.ts", "scenes", "configuration", "setup"]
+---
+
+After running `npm init @motion-canvas@latest` and completing the prompts, you'll have the following directory layout:
+
+```
+my-animation/
+├── src/
+│   ├── project.ts          # Project entry point
+│   └── scenes/
+│       ├── example.tsx     # Default scene
+│       └── example.meta    # Scene metadata (managed by the editor)
+├── public/                 # Static assets served as-is
+├── vite.config.ts          # Vite + Motion Canvas plugin config
+├── tsconfig.json           # TypeScript configuration
+├── package.json            # Dependencies and scripts
+└── .gitignore
+```
+
+<Note>
+  JavaScript projects use `project.js`, `example.jsx`, and `vite.config.js` instead of their TypeScript equivalents. There is no `tsconfig.json`.
+</Note>
+
+## `src/project.ts`
+
+The project file is the entry point for your animation. It calls `makeProject()` and exports the result as the default export:
+
+```ts src/project.ts
+import {makeProject} from '@motion-canvas/core';
+
+import example from './scenes/example?scene';
+
+export default makeProject({
+  scenes: [example],
+});
+```
+
+### `makeProject()` options
+
+| Option | Type | Description |
+|---|---|---|
+| `scenes` | `FullSceneDescription[]` | **Required.** The ordered list of scenes that make up the animation. |
+| `name` | `string` | Display name for the project. Defaults to the file name. |
+| `plugins` | `(Plugin \| string)[]` | Additional plugins to load. Pass a module path string to exclude the plugin from production builds. |
+| `audio` | `string` | URL of an audio track to play alongside the animation. |
+| `variables` | `Record<string, unknown>` | Default values for [project variables](https://motioncanvas.io/docs/project-variables). |
+| `logger` | `Logger` | Custom logger instance. |
+| `experimentalFeatures` | `boolean` | Enable experimental runtime features. |
+
+#### The `?scene` import suffix
+
+Every scene import must end with `?scene`:
+
+```ts
+import example from './scenes/example?scene';
+```
+
+This query parameter is processed by the Vite plugin. It transforms the module into a full scene descriptor and enables hot module replacement — so when you save a scene file, the editor refreshes it without a full page reload. Importing a scene file without `?scene` will cause the editor to fail.
+
+#### Multiple scenes
+
+Pass multiple scenes to `makeProject()` to sequence them one after another in the final render:
+
+```ts
+import {makeProject} from '@motion-canvas/core';
+
+import intro from './scenes/intro?scene';
+import main from './scenes/main?scene';
+import outro from './scenes/outro?scene';
+
+export default makeProject({
+  scenes: [intro, main, outro],
+});
+```
+
+## `src/scenes/`
+
+Scenes live in `src/scenes/`. Each scene file exports a default value created by `makeScene2D()`:
+
+```tsx src/scenes/example.tsx
+import {Circle, makeScene2D} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const circle = createRef<Circle>();
+
+  view.add(<Circle ref={circle} size={320} fill={'lightseagreen'} />);
+
+  yield* circle().scale(2, 2).to(1, 2);
+});
+```
+
+Each `.meta` file alongside a scene (e.g. `example.meta`) stores editor state like time event positions. These files are managed by the editor and should be committed to version control.
+
+See [scenes and hierarchy](/concepts/scenes-and-hierarchy) for a full explanation of how scenes, nodes, and the view work.
+
+## `vite.config.ts`
+
+Motion Canvas is built on top of [Vite](https://vitejs.dev/). The `vite.config.ts` file loads the Motion Canvas plugin:
+
+```ts vite.config.ts
+import {defineConfig} from 'vite';
+import motionCanvas from '@motion-canvas/vite-plugin';
+
+export default defineConfig({
+  plugins: [
+    motionCanvas(),
+  ],
+});
+```
+
+If you selected the FFmpeg exporter during scaffolding, the config will also include the FFmpeg plugin:
+
+```ts vite.config.ts
+import {defineConfig} from 'vite';
+import motionCanvas from '@motion-canvas/vite-plugin';
+import ffmpeg from '@motion-canvas/ffmpeg';
+
+export default defineConfig({
+  plugins: [
+    motionCanvas(),
+    ffmpeg(),
+  ],
+});
+```
+
+### Vite plugin options
+
+All options are optional. Pass them as an object to `motionCanvas()`:
+
+```ts
+motionCanvas({
+  project: './src/project.ts',
+  output: './output',
+})
+```
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `project` | `string \| string[]` | `'./src/project.ts'` | Path to the project file, relative to `vite.config.ts`. Accepts globs. Pass an array to enable a project-selection screen in the editor. |
+| `output` | `string` | `'./output'` | Directory where rendered frames and videos are saved. |
+| `bufferedAssets` | `RegExp \| false` | `/^$/` | Assets matching this pattern are buffered in memory before being served to the browser. Useful when other applications (e.g. Adobe Audition) lock files on disk. |
+| `editor` | `string` | `'@motion-canvas/ui'` | Import path for a custom editor package. |
+| `proxy` | `boolean \| MotionCanvasCorsProxyOptions` | `false` | Enable the built-in CORS proxy for remote media sources. |
+
+#### Multiple projects
+
+To switch between projects without restarting the dev server, pass an array:
+
+```ts
+motionCanvas({
+  project: [
+    './src/firstProject.ts',
+    './src/secondProject.ts',
+  ],
+})
+```
+
+The editor will show a project selection screen at startup.
+
+#### Render output path
+
+Rendered frames are written to:
+
+```
+[output]/[projectName]/[frameNumber].[extension]
+```
+
+Stills (from the editor's **Save frame** button) are saved to:
+
+```
+[output]/still/[projectName]/[frameNumber].[extension]
+```
+
+## `package.json`
+
+The scaffolded `package.json` includes two scripts:
+
+```json package.json
+{
+  "scripts": {
+    "start": "vite",
+    "build": "tsc && vite build"
+  }
+}
+```
+
+| Script | Command | Description |
+|---|---|---|
+| `npm start` | `vite` | Start the development server and open the editor at `http://localhost:9000`. |
+| `npm run build` | `tsc && vite build` | Type-check and produce a production build. |
+
+The default dependencies are:
+
+```json package.json
+{
+  "dependencies": {
+    "@motion-canvas/core": "...",
+    "@motion-canvas/2d": "..."
+  },
+  "devDependencies": {
+    "@motion-canvas/ui": "...",
+    "@motion-canvas/vite-plugin": "...",
+    "typescript": "^5.2.2",
+    "vite": "^4.0.0"
+  }
+}
+```
+
+`@motion-canvas/core` and `@motion-canvas/2d` are runtime dependencies used by your animation code. `@motion-canvas/ui` and `@motion-canvas/vite-plugin` are development-only tools needed to run the editor.
+
+## `tsconfig.json`
+
+The TypeScript configuration extends a preset from `@motion-canvas/2d` that enables JSX support:
+
+```json tsconfig.json
+{
+  "extends": "@motion-canvas/2d/tsconfig.project.json",
+  "include": ["src"]
+}
+```
+
+You generally don't need to change this. If you add Node.js-specific code (e.g. in `vite.config.ts`), you may need to add `"types": ["node"]` to `compilerOptions`.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Scenes and hierarchy" icon="layer-group" href="/concepts/scenes-and-hierarchy">
+    How nodes, the view, and the scene graph fit together.
+  </Card>
+  <Card title="Signals" icon="signal" href="/concepts/signals">
+    How reactive properties and animation work under the hood.
+  </Card>
+  <Card title="Editor overview" icon="display" href="/editor/overview">
+    Navigate the timeline, inspector, and rendering controls.
+  </Card>
+  <Card title="Vite plugin API" icon="plug" href="/api/vite-plugin">
+    Full reference for all plugin options.
+  </Card>
+</CardGroup>

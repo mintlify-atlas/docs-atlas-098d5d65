@@ -1,0 +1,323 @@
+---
+title: "Curves and paths"
+description: "Reference for Motion Canvas 2D curve components: Spline, Path, CubicBezier, and QuadBezier, including draw-progress animation with start and end."
+---
+
+Curve components share a common base class, `Curve`, which extends `Shape`. The key feature they share is a pair of `start` and `end` signals that control how much of the curve's arc length is drawn. This makes it trivial to animate a line drawing itself onto the screen.
+
+## Draw-progress animation with `start` and `end`
+
+All curves expose:
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `start` | `number` | `0` | Fraction of the arc length (0–1) at which drawing begins. |
+| `end` | `number` | `1` | Fraction of the arc length (0–1) at which drawing ends. |
+| `startOffset` | `number` | `0` | Fixed pixel offset from the start of the arc. |
+| `endOffset` | `number` | `0` | Fixed pixel offset from the end of the arc. |
+| `startArrow` | `boolean` | `false` | Arrowhead at the visible start. |
+| `endArrow` | `boolean` | `false` | Arrowhead at the visible end. |
+| `arrowSize` | `number` | `24` | Size of arrowheads in pixels. |
+| `closed` | `boolean` | `false` | Connect end back to start. |
+
+### Pattern: draw in, then erase
+
+```tsx
+import {makeScene2D, CubicBezier} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const curve = createRef<CubicBezier>();
+  view.add(
+    <CubicBezier
+      ref={curve}
+      lineWidth={4}
+      stroke={'lightseagreen'}
+      p0={[-200, 0]}
+      p1={[-100, -200]}
+      p2={[100, 200]}
+      p3={[200, 0]}
+      end={0}           // start hidden
+    />,
+  );
+
+  yield* curve().end(1, 1);         // draw in
+  yield* curve().start(1, 1);      // erase from start
+});
+```
+
+### Pattern: travel along the curve
+
+```tsx
+// Fraction travels from 0 → 1 while always showing a fixed window
+yield* all(
+  curve().start(0).to(1, 2),
+  curve().end(0.2).to(1.2, 2),    // end leads start by 20%
+);
+```
+
+---
+
+## Spline
+
+`Spline` draws a smooth curve through a series of **knots** using automatically computed Bézier handles. It is the most flexible curve component for arbitrary smooth shapes.
+
+### Props
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `points` | `PossibleVector2[]` | `null` | Knot positions with auto-calculated handles. When `null`, child `Knot` nodes are used. |
+| `smoothness` | `number` | `0.4` | Handle tension for auto-calculated knots (0–1). Higher values produce rounder curves. |
+| `stroke` | `CanvasStyle` | — | Line color. |
+| `lineWidth` | `number` | `0` | Line width. |
+| `fill` | `CanvasStyle` | — | Fill color (useful with `closed`). |
+| `closed` | `boolean` | `false` | Close the spline. |
+
+### Using the `points` prop
+
+The easiest way to create a spline is with the `points` array:
+
+```tsx
+import {makeScene2D, Spline} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Spline
+      lineWidth={6}
+      stroke={'lightseagreen'}
+      smoothness={0.4}
+      points={[
+        [-300, 0],
+        [-150, -150],
+        [150, 150],
+        [300, 0],
+      ]}
+    />,
+  );
+});
+```
+
+### Using `Knot` nodes
+
+`Knot` children give you explicit control over handle positions. Handle positions are **relative to the knot's position**.
+
+```tsx
+import {makeScene2D, Spline, Knot} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Spline lineWidth={6} stroke={'lightseagreen'} closed>
+      <Knot position={[-120, -30]} startHandle={[0, 70]} />
+      <Knot
+        position={[0, -50]}
+        startHandle={[-40, -60]}
+        endHandle={[40, -60]}
+      />
+      <Knot position={[120, -30]} startHandle={[0, -70]} />
+      <Knot position={[0, 100]} startHandle={[5, 0]} />
+    </Spline>,
+  );
+});
+```
+
+<Note>
+When both `startHandle` and `endHandle` are provided, the knot is a **broken knot** — the curve has a sharp corner at that point. When only one handle is provided, the other is mirrored automatically to produce a smooth joint.
+</Note>
+
+The `auto` prop on `Knot` (0–1) blends between the user-provided handles and the auto-calculated handles:
+
+```tsx
+<Knot position={[0, 0]} startHandle={[-50, -50]} auto={0.5} />
+```
+
+### Animating objects along a spline
+
+Use `getPointAtPercentage(t)` to get a position and tangent at any point along the spline:
+
+```tsx
+import {makeScene2D, Spline, Rect} from '@motion-canvas/2d';
+import {createRef, createSignal} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const spline = createRef<Spline>();
+  const t = createSignal(0);
+
+  view.add(
+    <>
+      <Spline
+        ref={spline}
+        lineWidth={4}
+        stroke={'#444'}
+        points={[[-300, 0], [-150, -100], [150, 100], [300, 0]]}
+      />
+      <Rect
+        size={24}
+        fill={'lightseagreen'}
+        position={() => spline().getPointAtPercentage(t()).position}
+        rotation={() => spline().getPointAtPercentage(t()).tangent.degrees}
+      />
+    </>,
+  );
+
+  yield* t(1, 2).to(0, 2);
+});
+```
+
+---
+
+## Path
+
+`Path` renders an arbitrary shape described by an SVG path data string. The `data` prop accepts the same `d` attribute syntax used in SVG `<path>` elements.
+
+### Props
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `data` | `string` | — | SVG path data string (e.g. `'M 0 0 L 100 0 L 50 -80 Z'`). |
+| `stroke` | `CanvasStyle` | — | Stroke color. |
+| `fill` | `CanvasStyle` | — | Fill color. |
+| `lineWidth` | `number` | `0` | Stroke width. |
+
+### Example
+
+```tsx
+import {makeScene2D, Path} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const path = createRef<Path>();
+  view.add(
+    <Path
+      ref={path}
+      data="M -150 80 L 150 80 L 0 -80 Z"
+      fill={'lightseagreen'}
+      end={0}
+    />,
+  );
+
+  yield* path().end(1, 1.5);
+});
+```
+
+### Animating between paths
+
+The `data` signal can be tweened between two path strings. Motion Canvas interpolates the control points of matching segments:
+
+```tsx
+yield* path().data(
+  'M -150 80 C -150 -80, 150 -80, 150 80 Z',
+  1,
+);
+```
+
+<Tip>
+Path data can be exported directly from design tools like Figma or Inkscape. Copy the `d` attribute from an SVG `<path>` element.
+</Tip>
+
+---
+
+## CubicBezier
+
+`CubicBezier` draws a single cubic Bézier curve with four control points: a start point (`p0`), two handles (`p1` and `p2`), and an end point (`p3`).
+
+### Props
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `p0` | `Vector2` | `[0, 0]` | Start point. Also accessible as `p0X` / `p0Y`. |
+| `p1` | `Vector2` | `[0, 0]` | First control point (handle near `p0`). |
+| `p2` | `Vector2` | `[0, 0]` | Second control point (handle near `p3`). |
+| `p3` | `Vector2` | `[0, 0]` | End point. |
+| `stroke` | `CanvasStyle` | — | Line color. |
+| `lineWidth` | `number` | `0` | Line width. |
+| `startArrow` / `endArrow` | `boolean` | `false` | Arrowheads. |
+| `arrowSize` | `number` | `24` | Arrowhead size. |
+
+All four points are compound signals — their `x` and `y` components can be animated independently:
+
+```tsx
+yield* bezier().p1.x(200, 1);
+```
+
+### Example
+
+```tsx
+import {makeScene2D, CubicBezier} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const bezier = createRef<CubicBezier>();
+  view.add(
+    <CubicBezier
+      ref={bezier}
+      lineWidth={4}
+      stroke={'lightseagreen'}
+      p0={[-200, -100]}
+      p1={[100, -100]}
+      p2={[-100, 100]}
+      p3={[200, 100]}
+      end={0}
+    />,
+  );
+
+  yield* bezier().end(1, 1);
+  yield* bezier().start(1, 1).to(0, 1);
+});
+```
+
+---
+
+## QuadBezier
+
+`QuadBezier` draws a quadratic Bézier curve with three points: a start (`p0`), a single control point (`p1`), and an end (`p2`).
+
+### Props
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `p0` | `Vector2` | `[0, 0]` | Start point. |
+| `p1` | `Vector2` | `[0, 0]` | Control point. |
+| `p2` | `Vector2` | `[0, 0]` | End point. |
+| `stroke` | `CanvasStyle` | — | Line color. |
+| `lineWidth` | `number` | `0` | Line width. |
+| `startArrow` / `endArrow` | `boolean` | `false` | Arrowheads. |
+| `arrowSize` | `number` | `24` | Arrowhead size. |
+
+### Example
+
+```tsx
+import {makeScene2D, QuadBezier} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const bezier = createRef<QuadBezier>();
+  view.add(
+    <QuadBezier
+      ref={bezier}
+      lineWidth={4}
+      stroke={'lightseagreen'}
+      p0={[-200, 80]}
+      p1={[0, -160]}
+      p2={[200, 80]}
+      end={0}
+    />,
+  );
+
+  yield* bezier().end(1, 1);
+  yield* bezier().start(1, 1).to(0, 1);
+});
+```
+
+---
+
+## Choosing the right curve component
+
+| Need | Use |
+|---|---|
+| Smooth multi-point curve with auto handles | `Spline` with `points` |
+| Smooth multi-point curve with manual handles | `Spline` with `Knot` children |
+| Arbitrary SVG path shape | `Path` |
+| Precise single cubic curve | `CubicBezier` |
+| Precise single quadratic curve | `QuadBezier` |
+| Simple straight line or polygon | `Line` (see [Shapes](/components/shapes)) |
+| Single segment with arrows | `Ray` (see [Shapes](/components/shapes)) |

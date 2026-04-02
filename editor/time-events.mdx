@@ -1,0 +1,107 @@
+---
+title: "Time events"
+description: "Use waitUntil() to create named pause points that appear as draggable markers in the timeline, making it easy to sync animations with audio."
+---
+
+Time events solve a common pain point: **synchronizing animations with a voiceover**. Without them, you would need to hard-code durations like `waitFor(3.1415)` and manually update every number each time the audio changes. Time events let you move those timing decisions out of code and into the editor timeline, where you can drag them to the right position.
+
+## Creating a time event with `waitUntil`
+
+Call `waitUntil` with a string name to pause the animation at that point. The animation will wait until the playhead reaches the corresponding event marker in the timeline before continuing.
+
+```ts
+import {makeScene2D} from '@motion-canvas/2d';
+import {waitUntil} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  yield* animationOne();
+
+  yield* waitUntil('voiceover-cue'); // pauses here until the event marker is reached
+
+  yield* animationTwo();
+});
+```
+
+When you open the editor, `voiceover-cue` appears as a labeled pill on the **Label track** in the timeline. The dark trail behind the pill shows the gap between when `waitUntil` was called and when the event fires — this is the duration of the pause.
+
+## Adjusting timing in the editor
+
+Drag the event pill left or right on the timeline to change when the animation resumes. This is how you line up animation transitions with specific moments in your audio — play the audio, find the exact frame where the cue lands, and drag the marker there.
+
+<Note>
+  By default, dragging a time event also shifts all subsequent events by the same amount. This preserves the relative spacing between events when you adjust a pause. Hold **`Shift`** while dragging to move only the selected event without affecting the others.
+</Note>
+
+## Controlling animation duration with `useDuration`
+
+Time events can also control how long an animation takes, not just when it starts. Use `useDuration` to read the duration of a named event and pass it as the tween duration:
+
+```ts
+import {makeScene2D, Circle} from '@motion-canvas/2d';
+import {createRef, useDuration, waitUntil} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const circle = createRef<Circle>();
+  view.add(<Circle ref={circle} width={100} height={100} fill="#e13238" />);
+
+  // The circle scales up over exactly the duration you set in the editor
+  yield* circle().scale(2, useDuration('scale-up'));
+
+  yield* waitUntil('next-section');
+
+  yield* circle().scale(1, useDuration('scale-down'));
+});
+```
+
+When you drag the `scale-up` event marker in the timeline, the tween duration updates live in the preview.
+
+## Audio synchronization workflow
+
+The typical workflow for syncing a narrated animation:
+
+<Steps>
+  <Step title="Record or import your voiceover">
+    Attach an audio file to your project via the `audio` option in your project configuration. The waveform appears on the **Audio track** in the timeline.
+  </Step>
+  <Step title="Add waitUntil calls at each cue point">
+    Identify every moment in your animation that needs to align with a word or phrase in the audio. Insert a `waitUntil` call with a descriptive name at each of those points.
+
+    ```ts
+    export default makeScene2D(function* (view) {
+      yield* fadeIn(title);
+      yield* waitUntil('title-shown');
+
+      yield* animateChart();
+      yield* waitUntil('chart-explained');
+
+      yield* showConclusion();
+      yield* waitUntil('conclusion-done');
+    });
+    ```
+  </Step>
+  <Step title="Play back in the editor and adjust markers">
+    Press **Space** to play. Listen to the audio and watch the animation. Drag each event marker left or right until the animation transitions land on the correct audio cue.
+  </Step>
+  <Step title="Fine-tune with Shift+drag">
+    If one marker is off without affecting the others, hold **`Shift`** while dragging to move just that event.
+  </Step>
+</Steps>
+
+<Tip>
+  You can also adjust the audio offset in the **Video Settings** panel — or by holding `Shift` and dragging the audio track — to shift the entire waveform without touching the event markers.
+</Tip>
+
+## Time events in scene metadata
+
+Time event positions are stored in your project's scene metadata (the `.meta` file next to each scene). They persist across hot module reloads and are committed to source control alongside your code, so collaborators see the same timing you set.
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="Editor overview" icon="display" href="/editor/overview">
+    Learn how to scrub the timeline and use playback shortcuts.
+  </Card>
+  <Card title="Presentation mode" icon="presentation-screen" href="/editor/presentation-mode">
+    Use beginSlide() for manual-advance slide decks.
+  </Card>
+</CardGroup>

@@ -1,0 +1,361 @@
+---
+title: "Text and media"
+description: "Reference for Motion Canvas 2D text and media components: Txt, Img, Video, and Latex."
+---
+
+These components display text, images, video, and mathematical notation. They all extend `Shape` → `Layout` → `Node` and inherit the full set of [common props](/components/overview#common-layout-and-shape-props).
+
+## Txt
+
+`Txt` renders styled text. Font properties are inherited from parent `Layout` nodes, so setting `fontSize` on a parent applies to all `Txt` descendants unless overridden.
+
+### Props
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `text` | `string` | `''` | The text content. Equivalent to passing a string as `children`. |
+| `fill` | `CanvasStyle` | — | Text color. **Required** — text is transparent by default. |
+| `fontSize` | `number` | `48` | Font size in pixels. |
+| `fontFamily` | `string` | `'Roboto'` | Font family name. |
+| `fontWeight` | `number` | `500` | CSS font weight (100–900). |
+| `fontStyle` | `string` | `'normal'` | CSS font style (`'normal'`, `'italic'`). |
+| `lineHeight` | `number \| string` | `'120%'` | Line height. Accepts pixels or a percentage string. |
+| `letterSpacing` | `number` | `0` | Letter spacing in pixels. |
+| `textAlign` | `CanvasTextAlign` | `'start'` | Text alignment (`'start'`, `'center'`, `'end'`, etc.). |
+| `textWrap` | `boolean \| string` | `false` | Enable word-wrapping. Set to `true` for normal wrapping. |
+| `stroke` | `CanvasStyle` | — | Text stroke color. |
+| `lineWidth` | `number` | `0` | Text stroke width. |
+
+### Examples
+
+<CodeGroup>
+
+```tsx Basic text
+import {makeScene2D, Txt} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Txt
+      text="Hello, world!"
+      fill={'white'}
+      fontSize={64}
+      fontFamily={'JetBrains Mono, monospace'}
+    />,
+  );
+});
+```
+
+```tsx Animated text content
+import {makeScene2D, Txt} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const label = createRef<Txt>();
+  view.add(
+    <Txt ref={label} fill={'white'} fontSize={48}>Hello</Txt>,
+  );
+
+  yield* label().text('Hello, world!', 1);
+});
+```
+
+```tsx Children as inline spans
+import {makeScene2D, Txt} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Txt fill={'white'} fontSize={48}>
+      Normal{' '}
+      <Txt fontWeight={700}>Bold</Txt>
+      {' '}and{' '}
+      <Txt fontStyle={'italic'} fill={'lightseagreen'}>colored</Txt>
+    </Txt>,
+  );
+});
+```
+
+```tsx Bold and italic helpers
+import {makeScene2D, Txt} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  // Static factory methods for common styles
+  view.add(
+    <Txt fill={'white'} fontSize={48}>
+      {Txt.b({children: 'Bold '})}
+      {Txt.i({children: 'Italic'})}
+    </Txt>,
+  );
+});
+```
+
+</CodeGroup>
+
+<Tip>
+`Txt` components can be nested. Nested `Txt` nodes appear as inline spans and inherit `fill`, `stroke`, `lineWidth`, and font properties from the parent unless overridden.
+</Tip>
+
+### Custom fonts
+
+To use a custom or web font, load it with a CSS `@font-face` declaration. The recommended place is inside `project.ts` or a custom CSS file imported by your project:
+
+```css
+/* src/fonts.css */
+@font-face {
+  font-family: 'MyFont';
+  src: url('./assets/MyFont-Regular.woff2') format('woff2');
+  font-weight: 400;
+}
+```
+
+```ts
+// src/project.ts
+import './fonts.css';
+```
+
+Then reference the font by name:
+
+```tsx
+<Txt fontFamily={'MyFont'} fill={'white'}>Custom font</Txt>
+```
+
+<Warning>
+Fonts must be fully loaded before the scene renders. Motion Canvas waits for async resources automatically, but very large font files may delay the first render.
+</Warning>
+
+---
+
+## Img
+
+`Img` displays a raster image. It extends `Rect`, so it inherits `radius` for rounded corners and all layout/flex props.
+
+### Props
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `src` | `string \| null` | — | URL or imported asset path. |
+| `width` / `height` | `number \| null` | natural size | Displayed size. When both are `null`, the image's natural size is used. |
+| `alpha` | `number` | `1` | Opacity of the image pixels only (fill, stroke, and children are unaffected). |
+| `smoothing` | `boolean` | `true` | Enable bilinear interpolation when scaling. Set to `false` for pixel-art. |
+| `radius` | `number` | `0` | Corner radius (inherited from `Rect`). |
+
+### Async loading
+
+Images load asynchronously. Motion Canvas detects unresolved asset promises and waits automatically during scene setup. For fine-grained control, `await` the node's `toPromise()` method:
+
+```tsx
+const img = createRef<Img>();
+view.add(<Img ref={img} src={myImage} />);
+await img().toPromise(); // resolves once the image has loaded
+```
+
+### Examples
+
+<CodeGroup>
+
+```tsx Local image
+import {makeScene2D, Img} from '@motion-canvas/2d';
+import photo from './photo.png';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Img src={photo} width={400} radius={16} />,
+  );
+});
+```
+
+```tsx Remote URL
+import {makeScene2D, Img} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Img
+      src="https://example.com/image.png"
+      width={300}
+    />,
+  );
+});
+```
+
+```tsx Animated alpha
+import {makeScene2D, Img} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+import photo from './photo.png';
+
+export default makeScene2D(function* (view) {
+  const img = createRef<Img>();
+  view.add(<Img ref={img} src={photo} width={400} alpha={0} />);
+
+  yield* img().alpha(1, 1);
+});
+```
+
+```tsx Sample color from image
+import {makeScene2D, Img, Rect} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+import photo from './photo.png';
+
+export default makeScene2D(function* (view) {
+  const img = createRef<Img>();
+  view.add(<Img ref={img} src={photo} width={400} />);
+
+  // Sample a pixel at position [0, 0] (center of the image)
+  const color = img().getColorAtPoint([0, 0]);
+  view.add(<Rect size={60} fill={color.serialize()} position={[0, 220]} />);
+});
+```
+
+</CodeGroup>
+
+---
+
+## Video
+
+`Video` renders a video element. It extends `Rect` (and inherits `radius`, layout props, etc.) and provides methods to control playback.
+
+### Props
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `src` | `string` | — | Video URL or imported asset path. |
+| `width` / `height` | `number \| null` | natural size | Displayed size. |
+| `alpha` | `number` | `1` | Pixel opacity (does not affect fill/stroke). |
+| `smoothing` | `boolean` | `true` | Bilinear interpolation. |
+| `loop` | `boolean` | `false` | Loop when the video ends. |
+| `playbackRate` | `number` | `1` | Playback speed multiplier. Must be a static value (not reactive). |
+| `time` | `number` | `0` | Starting time in seconds. |
+| `play` | `boolean` | `false` | Start playing immediately on creation. |
+
+### Playback methods
+
+| Method | Description |
+|---|---|
+| `play()` | Start playback from the current time. |
+| `pause()` | Pause and freeze the current frame. |
+| `seek(time)` | Jump to a specific time in seconds. |
+| `getCurrentTime()` | Return the current playback time. |
+| `getDuration()` | Return the total video duration. |
+| `completion()` | Return playback progress as a value from 0 to 1. |
+
+### Example
+
+```tsx
+import {makeScene2D, Video} from '@motion-canvas/2d';
+import {createRef, waitFor} from '@motion-canvas/core';
+import clip from './clip.mp4';
+
+export default makeScene2D(function* (view) {
+  const video = createRef<Video>();
+  view.add(
+    <Video ref={video} src={clip} width={640} radius={8} />,
+  );
+
+  video().play();
+  yield* waitFor(3);
+  video().pause();
+
+  yield* video().alpha(0, 0.5);
+});
+```
+
+<Note>
+During live preview, the video plays back in real-time. During export, each frame is seeked and captured individually to produce a deterministic output.
+</Note>
+
+---
+
+## Latex
+
+`Latex` renders mathematical expressions using [MathJax](https://www.mathjax.org/) and can animate transitions between formulas.
+
+### Props
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `tex` | `string \| string[]` | `''` | LaTeX expression. Use `{{...}}` syntax or a string array to split the formula into animatable parts. |
+| `fill` | `CanvasStyle` | — | Formula color. **Required** — nothing displays without a fill. |
+| `fontSize` | `number` | `48` | Formula scale in pixels. |
+| `renderProps` | `OptionList` | `{}` | Advanced MathJax rendering options. |
+
+### Basic usage
+
+```tsx
+import {makeScene2D, Latex} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Latex
+      tex="a^2 + b^2 = c^2"
+      fill={'white'}
+      fontSize={56}
+    />,
+  );
+});
+```
+
+### Animating formulas
+
+Split the formula into parts using `{{}}` delimiters or a string array. Parts that are shared between the source and destination formula are tweened in place; parts that only exist in one formula fade in or out.
+
+<CodeGroup>
+
+```tsx Double-brace syntax
+import {makeScene2D, Latex} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const tex = createRef<Latex>();
+  view.add(
+    <Latex ref={tex} tex="{{y=}}{{a}}{{x^2}}" fill={'white'} />,
+  );
+
+  yield* tex().tex('{{y=}}{{a}}{{x^2}} + {{bx}}', 1);
+  yield* tex().tex('{{y=}}{{a}}{{x^2}}', 1);
+});
+```
+
+```tsx Array syntax
+import {makeScene2D, Latex} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const tex = createRef<Latex>();
+  view.add(
+    <Latex ref={tex} tex={['1', '+', '2']} fill={'white'} />,
+  );
+
+  yield* tex().tex(['2', '+', '3', '+', '4'], 1);
+});
+```
+
+</CodeGroup>
+
+### Common pitfalls
+
+<AccordionGroup>
+  <Accordion title="Nothing is visible">
+    You must set a `fill` color. Without it the formula is transparent.
+    ```tsx
+    <Latex tex="x^2" fill={'white'} />
+    ```
+  </Accordion>
+  <Accordion title="Backslash commands not working in JSX strings">
+    Inside JavaScript template literals and quoted strings, `\` is an escape character. Double it for LaTeX commands:
+    ```tsx
+    // Wrong in JS strings:
+    <Latex tex={"\\frac{1}{2}"} fill={'white'} />  // needs double backslash
+
+    // Fine in JSX attribute strings (no curly braces):
+    <Latex tex="\frac{1}{2}" fill={'white'} />
+    ```
+  </Accordion>
+  <Accordion title="Parts joined without spaces break commands">
+    When parts are joined, there is no separator between them. Wrap variables in `{}` to prevent command names from merging:
+    ```tsx
+    // Broken: parses as \Deltay
+    <Latex tex={['\\Delta', 'y']} fill={'white'} />
+
+    // Fixed: parses as \Delta{y}
+    <Latex tex={['\\Delta', '{y}']} fill={'white'} />
+    ```
+  </Accordion>
+</AccordionGroup>

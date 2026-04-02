@@ -1,0 +1,143 @@
+---
+title: "Rendering"
+description: "Export your Motion Canvas animation to an image sequence or a finished video file using the built-in exporter or the FFmpeg plugin."
+---
+
+Rendering turns your animation into output files you can use outside the editor. Motion Canvas ships with a built-in **image sequence** exporter and supports a **video (FFmpeg)** exporter via an optional plugin. Both are controlled from the **Video Settings** panel in the editor sidebar.
+
+## Render settings
+
+Open the **Video Settings** panel to configure your render. The settings are split into three sections: shared settings (applied everywhere), preview settings (editor only), and rendering settings (export only). This lets you preview at a lower resolution or frame rate while rendering at full quality.
+
+### Shared settings
+
+| Setting | Description |
+|---------|-------------|
+| **Background** | Base color cleared before each frame. Accepts `#rrggbb`, `rgba(...)`, or empty for transparent. The background cannot be animated — use `view.fill()` to animate the scene background instead. |
+| **Range** | The start and end frame to render. Render a smaller range to quickly check changes without waiting for the full animation. |
+| **Resolution** | Width and height in pixels. Note that changing resolution does not scale your scene content — plan your coordinate system in advance. |
+| **Frame rate** | Frames per second. Common values are 24, 30, and 60. Motion Canvas animations are resilient to frame rate changes. |
+| **Scale** | Multiplier applied to resolution that also scales scene content and coordinates. Use this to render at 2× without redesigning your layout. |
+| **Color space** | `sRGB` (default) or `DCI-P3` (wide gamut). |
+| **Audio offset** | Shifts the audio track relative to the animation, in seconds. You can also drag the audio track in the timeline while holding `Shift`. |
+
+<Tip>
+  Set a lower **scale** and **frame rate** in the preview settings to keep the editor fast, and use higher values in the rendering settings for the final export.
+</Tip>
+
+### Exporter
+
+The **Exporter** dropdown selects which exporter to use. If no additional exporters are installed, this option does not appear and the image sequence exporter is used automatically.
+
+## Image sequence exporter
+
+The built-in exporter saves each rendered frame as an image file. The output lands in the `/output` directory of your project by default.
+
+### Configuration
+
+| Setting | Description |
+|---------|-------------|
+| **File type** | `PNG`, `JPEG`, or `WebP`. WebP may not be supported on Safari or older browsers. |
+| **Quality** | Compression quality from 0–100. A value of 100 produces lossless images. |
+| **Group by scene** | When enabled, each scene is saved into its own subdirectory named after the scene. |
+
+### Starting a render
+
+<Steps>
+  <Step title="Open Video Settings">
+    Click the **Video Settings** icon in the left sidebar to open the panel.
+  </Step>
+  <Step title="Configure your settings">
+    Adjust the frame rate, resolution, range, and image sequence options as needed.
+  </Step>
+  <Step title="Click RENDER">
+    Press the **RENDER** button. The button animates while rendering is in progress. Motion Canvas plays through the animation at full speed, saving each frame as it goes.
+  </Step>
+  <Step title="Wait for completion">
+    The button reverts to **RENDER** when the export finishes. Use the **OUTPUT DIRECTORY** button to open the output folder in your file explorer.
+  </Step>
+</Steps>
+
+You can press **ABORT** at any time to stop the render mid-way.
+
+### Taking snapshots
+
+Click the camera icon in the editor toolbar to export the current frame immediately as a PNG. Snapshots are saved to `/output/still` inside your project directory.
+
+## Video exporter (FFmpeg)
+
+The `@motion-canvas/ffmpeg` plugin renders your animation directly to an `.mp4` video file. FFmpeg is bundled with the plugin — you do not need to install it separately.
+
+### Installation
+
+<Tabs>
+  <Tab title="New project">
+    When scaffolding a new project, select **Video (FFmpeg)** in the exporter list:
+
+    ```bash
+    npm init @motion-canvas@latest
+    ```
+
+    The CLI installs the dependency and adds the plugin to `vite.config.ts` automatically.
+  </Tab>
+  <Tab title="Existing project">
+    <Steps>
+      <Step title="Install the package">
+        <CodeGroup>
+          ```bash npm
+          npm install --save @motion-canvas/ffmpeg
+          ```
+          ```bash pnpm
+          pnpm add @motion-canvas/ffmpeg
+          ```
+          ```bash yarn
+          yarn add @motion-canvas/ffmpeg
+          ```
+        </CodeGroup>
+      </Step>
+      <Step title="Register the plugin in vite.config.ts">
+        ```ts vite.config.ts
+        import {defineConfig} from 'vite';
+        import motionCanvas from '@motion-canvas/vite-plugin';
+        import ffmpeg from '@motion-canvas/ffmpeg';
+
+        export default defineConfig({
+          plugins: [
+            motionCanvas(),
+            ffmpeg(),
+          ],
+        });
+        ```
+      </Step>
+      <Step title="Restart the dev server">
+        Stop and restart `npm start`. The **Video (FFmpeg)** option will now appear in the Exporter dropdown inside Video Settings.
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+### FFmpeg configuration
+
+After selecting the FFmpeg exporter, two additional options appear:
+
+| Setting | Description |
+|---------|-------------|
+| **Include audio** | Mixes the audio track into the output video. Only available when audio is configured for the project. |
+| **Fast start** | Moves video metadata to the beginning of the file, allowing playback to begin before the file finishes downloading. Recommended for web delivery. |
+
+## Custom exporters
+
+You can implement a custom exporter by creating a plugin that satisfies the `Exporter` interface from `@motion-canvas/core`. This lets you pipe frames to any output format or destination your toolchain needs.
+
+See the [Plugins](/advanced/plugins) and [Vite plugin API](/api/vite-plugin) documentation for details on registering a custom exporter.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Time events" icon="clock" href="/editor/time-events">
+    Synchronize animations with audio voiceover using draggable timeline markers.
+  </Card>
+  <Card title="Presentation mode" icon="presentation-screen" href="/editor/presentation-mode">
+    Present your animation as an interactive slide deck.
+  </Card>
+</CardGroup>

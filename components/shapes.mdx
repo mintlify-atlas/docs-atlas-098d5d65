@@ -1,0 +1,435 @@
+---
+title: "Shapes"
+description: "Reference for Motion Canvas 2D shape components: Circle, Rect, Line, Polygon, Ray, Grid, and SVG."
+---
+
+Shape components extend `Curve` → `Shape` → `Layout` → `Node`. They inherit all [common props](/components/overview#common-layout-and-shape-props) and additionally support the `start` / `end` draw-progress signals that let you animate how much of the shape's outline is drawn.
+
+## Circle
+
+`Circle` renders a circle, ellipse, arc, or sector. It extends `Curve`, so it inherits `start`, `end`, `startArrow`, `endArrow`, and `arrowSize`.
+
+### Props
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `width` / `height` | `number \| null` | `null` | Size. Use the same value for a perfect circle. The shorthand `size` sets both at once. |
+| `fill` | `CanvasStyle` | — | Fill color. |
+| `stroke` | `CanvasStyle` | — | Stroke color. |
+| `lineWidth` | `number` | `0` | Stroke width. |
+| `startAngle` | `number` | `0` | Starting angle in degrees. |
+| `endAngle` | `number` | `360` | Ending angle in degrees. |
+| `counterclockwise` | `boolean` | `false` | Draw the arc counter-clockwise. |
+| `closed` | `boolean` | `false` | Close the path back to the center (sector / pie-chart style). |
+
+### Examples
+
+<CodeGroup>
+
+```tsx Simple circle
+import {makeScene2D, Circle} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Circle size={160} fill={'lightseagreen'} />,
+  );
+});
+```
+
+```tsx Ellipse
+import {makeScene2D, Circle} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Circle width={200} height={100} fill={'lightseagreen'} />,
+  );
+});
+```
+
+```tsx Sector (pie chart)
+import {makeScene2D, Circle} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const circle = createRef<Circle>();
+  view.add(
+    <Circle
+      ref={circle}
+      size={160}
+      fill={'lightseagreen'}
+      startAngle={30}
+      endAngle={270}
+      closed
+    />,
+  );
+
+  yield* circle().startAngle(270, 1.5).to(30, 1.5);
+});
+```
+
+```tsx Animated arc
+import {makeScene2D, Circle} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const arc = createRef<Circle>();
+  view.add(
+    <Circle
+      ref={arc}
+      size={160}
+      stroke={'lightseagreen'}
+      lineWidth={8}
+      startAngle={-90}
+      endAngle={90}
+    />,
+  );
+
+  yield* arc().end(0).end(1, 1);
+});
+```
+
+</CodeGroup>
+
+---
+
+## Rect
+
+`Rect` renders a rectangle, optionally with rounded corners.
+
+### Props
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `width` / `height` | `number \| null` | `null` | Size of the rectangle. |
+| `fill` | `CanvasStyle` | — | Fill color. |
+| `stroke` | `CanvasStyle` | — | Stroke color. |
+| `lineWidth` | `number` | `0` | Stroke width. |
+| `radius` | `number \| number[]` | `0` | Corner radius. A single number applies uniformly. An array of 2–4 values sets individual corners (CSS `border-radius` order: TL, TR, BR, BL). |
+| `smoothCorners` | `boolean` | `false` | Use continuous Bézier curves for rounded corners (iOS-style squircle). |
+| `cornerSharpness` | `number` | `0.6` | Sharpness of the smooth corners. `0` = squared, `1` = very smooth. Requires `smoothCorners`. |
+
+### Examples
+
+<CodeGroup>
+
+```tsx Basic rectangle
+import {makeScene2D, Rect} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Rect width={320} height={160} fill={'lightseagreen'} />,
+  );
+});
+```
+
+```tsx Rounded corners
+import {makeScene2D, Rect} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const rect = createRef<Rect>();
+  view.add(
+    <Rect ref={rect} size={200} fill={'lightseagreen'} radius={0} />,
+  );
+
+  yield* rect().radius(40, 1).to(0, 1);
+});
+```
+
+```tsx Smooth corners (squircle)
+import {makeScene2D, Rect} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Rect
+      size={200}
+      fill={'lightseagreen'}
+      radius={40}
+      smoothCorners
+      cornerSharpness={0.7}
+    />,
+  );
+});
+```
+
+```tsx Per-corner radius
+import {makeScene2D, Rect} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    // [top-left, top-right, bottom-right, bottom-left]
+    <Rect size={200} fill={'lightseagreen'} radius={[10, 40, 10, 40]} />,
+  );
+});
+```
+
+</CodeGroup>
+
+---
+
+## Line
+
+`Line` draws a polyline or a closed polygon through an array of points. Because it extends `Curve`, it also supports `start`, `end`, `startArrow`, `endArrow`, and `arrowSize`.
+
+### Props
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `points` | `PossibleVector2[]` | `null` | Array of `[x, y]` coordinates. When `null`, child node positions are used instead. |
+| `stroke` | `CanvasStyle` | — | Line color. |
+| `lineWidth` | `number` | `0` | Line width in pixels. |
+| `radius` | `number` | `0` | Corner rounding radius at each vertex. |
+| `closed` | `boolean` | `false` | Connect the last point back to the first. |
+| `startArrow` / `endArrow` | `boolean` | `false` | Show an arrowhead at the start or end. |
+| `arrowSize` | `number` | `24` | Arrowhead size in pixels. |
+| `fill` | `CanvasStyle` | — | Fill color (useful with `closed`). |
+
+### Examples
+
+<CodeGroup>
+
+```tsx Simple polyline
+import {makeScene2D, Line} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Line
+      points={[[-150, 60], [0, -60], [150, 60]]}
+      stroke={'lightseagreen'}
+      lineWidth={8}
+      radius={20}
+    />,
+  );
+});
+```
+
+```tsx Arrow
+import {makeScene2D, Line} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const line = createRef<Line>();
+  view.add(
+    <Line
+      ref={line}
+      points={[[-200, 0], [200, 0]]}
+      stroke={'lightseagreen'}
+      lineWidth={6}
+      endArrow
+      end={0}
+    />,
+  );
+
+  yield* line().end(1, 1);
+});
+```
+
+```tsx Closed polygon
+import {makeScene2D, Line} from '@motion-canvas/2d';
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <Line
+      points={[[-150, 80], [150, 80], [80, -80], [-80, -80]]}
+      fill={'lightseagreen'}
+      closed
+    />,
+  );
+});
+```
+
+```tsx Reactive points
+import {makeScene2D, Line} from '@motion-canvas/2d';
+import {createSignal} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const tip = createSignal(-150);
+  view.add(
+    <Line
+      points={[
+        [-150, 60],
+        [150, 60],
+        () => [tip(), -60],
+      ]}
+      stroke={'lightseagreen'}
+      lineWidth={6}
+      closed
+    />,
+  );
+
+  yield* tip(150, 1).back(1);
+});
+```
+
+</CodeGroup>
+
+<Tip>
+You can also use node children as points by omitting `points` and placing child nodes inside the `<Line>`:
+
+```tsx
+<Line stroke={'white'} lineWidth={4}>
+  <Node position={[-100, 0]} />
+  <Node position={[0, -100]} />
+  <Node position={[100, 0]} />
+</Line>
+```
+</Tip>
+
+---
+
+## Polygon
+
+`Polygon` draws a regular polygon (triangle, pentagon, hexagon, etc.) inscribed in an ellipse defined by `width` and `height`.
+
+### Props
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `sides` | `number` | `6` | Number of sides. |
+| `radius` | `number` | `0` | Corner rounding radius. |
+| `size` | `number` | — | Shorthand to set both `width` and `height`. |
+| `fill` | `CanvasStyle` | — | Fill color. |
+| `stroke` | `CanvasStyle` | — | Stroke color. |
+| `lineWidth` | `number` | `0` | Stroke width. |
+
+### Example
+
+```tsx
+import {makeScene2D, Polygon} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const polygon = createRef<Polygon>();
+  view.add(
+    <Polygon ref={polygon} sides={6} size={160} fill={'lightseagreen'} />,
+  );
+
+  // Animate from hexagon to triangle
+  yield* polygon().sides(3, 1.5).to(6, 1.5);
+});
+```
+
+`Polygon` also exposes `vertex(index)` and `vertexCompletion(index)` methods for reading individual vertex positions — useful for placing child nodes at polygon corners.
+
+---
+
+## Ray
+
+`Ray` draws a single line segment from an explicit `from` point to a `to` point. Unlike `Line`, it does not accept multiple points, but it is simpler to use when you only need one segment.
+
+### Props
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `from` | `Vector2` | `[0, 0]` | Start point. Also accessible as `fromX` / `fromY`. |
+| `to` | `Vector2` | `[0, 0]` | End point. Also accessible as `toX` / `toY`. |
+| `stroke` | `CanvasStyle` | — | Line color. |
+| `lineWidth` | `number` | `0` | Line width. |
+| `startArrow` / `endArrow` | `boolean` | `false` | Arrowheads. |
+| `arrowSize` | `number` | `24` | Arrowhead size. |
+| `start` / `end` | `number` | `0` / `1` | Draw-progress (0–1). |
+
+### Example
+
+```tsx
+import {makeScene2D, Ray} from '@motion-canvas/2d';
+import {createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const ray = createRef<Ray>();
+  view.add(
+    <Ray
+      ref={ray}
+      lineWidth={6}
+      stroke={'lightseagreen'}
+      fromX={-200}
+      toX={200}
+      endArrow
+      end={0}
+    />,
+  );
+
+  yield* ray().end(1, 1);
+});
+```
+
+---
+
+## Grid
+
+`Grid` fills its bounding box with a regularly spaced grid of lines.
+
+### Props
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `width` / `height` | `Length` | — | Size of the grid. Use `'100%'` to fill the view. |
+| `spacing` | `Vector2` | `[80, 80]` | Distance between grid lines in pixels. |
+| `stroke` | `CanvasStyle` | — | Line color. |
+| `lineWidth` | `number` | `0` | Line width. |
+| `start` | `number` | `0` | Trim each line from its beginning (0–1). |
+| `end` | `number` | `1` | Trim each line from its end (0–1). |
+
+### Example
+
+```tsx
+import {makeScene2D, Grid} from '@motion-canvas/2d';
+import {createRef, all} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const grid = createRef<Grid>();
+  view.add(
+    <Grid
+      ref={grid}
+      width={'100%'}
+      height={'100%'}
+      stroke={'#444'}
+      lineWidth={1}
+      end={0}
+    />,
+  );
+
+  yield* grid().end(1, 1.5);
+});
+```
+
+---
+
+## SVG
+
+`SVG` renders an SVG string as a Motion Canvas node tree, allowing the individual shapes inside the SVG to be animated independently.
+
+<Note>
+If you don't need to animate individual SVG elements, use `Img` instead — it is simpler and more performant.
+</Note>
+
+### Props
+
+| Prop | Type | Description |
+|---|---|---|
+| `svg` | `string` | Inline SVG markup to render. |
+| `fill` | `CanvasStyle` | Override fill color applied to all child shapes. |
+| `stroke` | `CanvasStyle` | Override stroke color. |
+| `size` | `Vector2` | Scale the SVG to this size. |
+
+### Example
+
+```tsx
+import {makeScene2D, SVG} from '@motion-canvas/2d';
+import logoSvg from './logo.svg?raw'; // Vite raw import
+
+export default makeScene2D(function* (view) {
+  view.add(
+    <SVG
+      svg={logoSvg}
+      size={[300, 300]}
+    />,
+  );
+});
+```
+
+To import an SVG file as a raw string with Vite, add `?raw` to the import path. The `SVG` component then converts each SVG element into a corresponding Motion Canvas shape, which can be retrieved and animated as normal nodes.
+
+<Tip>
+Use `svg().findAll(...)` to locate child shapes inside the parsed SVG tree and animate them individually.
+</Tip>

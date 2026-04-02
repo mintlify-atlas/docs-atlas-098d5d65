@@ -1,0 +1,234 @@
+---
+title: "Signals"
+description: "Reactive value wrappers with automatic dependency tracking and built-in tween support."
+---
+
+Signals are the reactive primitives powering every animatable property in Motion Canvas. A signal stores a value, tracks which computations depend on it, and notifies them whenever the value changes.
+
+<Tip>
+For a conceptual overview, see [Signals](/concepts/signals).
+</Tip>
+
+---
+
+## Types
+
+### `Signal<TSetterValue, TValue, TOwner>`
+
+The core signal interface. A signal is callable — invoking it with no arguments reads the value; invoking it with a value writes it; invoking it with a value and a duration creates a tween.
+
+```ts
+interface Signal<TSetterValue, TValue extends TSetterValue, TOwner = void>
+  extends SignalSetter<TSetterValue, TOwner>,
+    SignalGetter<TValue>,
+    SignalTween<TSetterValue, TValue> {
+  /** Reset to the initial value. */
+  reset(): TOwner;
+  /** Compute and immediately set the current value (stops reactive updates). */
+  save(): TOwner;
+  /** Returns true if the signal is at its initial value. */
+  isInitial(): boolean;
+  context: SignalContext<TSetterValue, TValue, TOwner>;
+}
+```
+
+A `SimpleSignal<TValue, TOwner>` is the common shorthand where setter and getter types are the same:
+
+```ts
+type SimpleSignal<TValue, TReturn = void> = Signal<TValue, TValue, TReturn>;
+```
+
+---
+
+### `SignalValue<TValue>`
+
+A signal can hold either a plain value or a reactive factory function:
+
+```ts
+type SignalValue<TValue> = TValue | (() => TValue);
+```
+
+Passing a function makes the signal **reactive** — it re-evaluates whenever the function's dependencies change.
+
+---
+
+### `DEFAULT` symbol
+
+```ts
+const DEFAULT: unique symbol
+```
+
+Pass `DEFAULT` to reset a signal to its initial value:
+
+```ts
+import {DEFAULT} from '@motion-canvas/core';
+
+rect.fill(DEFAULT); // resets fill to whatever was set at creation time
+```
+
+---
+
+## Creating signals
+
+### `createSignal`
+
+Create a standalone reactive signal.
+
+```ts
+function createSignal<TValue, TOwner = void>(
+  initial?: SignalValue<TValue>,
+  interpolation?: InterpolationFunction<TValue>,
+  owner?: TOwner,
+): SimpleSignal<TValue, TOwner>
+```
+
+<ParamField path="initial" type="SignalValue<TValue>">
+  The initial value or a reactive factory function. Omit to start undefined.
+</ParamField>
+<ParamField path="interpolation" type="InterpolationFunction<TValue>" default="deepLerp">
+  The function used to interpolate between values during a tween. Defaults to `deepLerp`, which handles numbers, strings, colors, objects, and arrays.
+</ParamField>
+<ParamField path="owner" type="TOwner">
+  Optional owner object. When set, setter calls return `owner` to allow method chaining.
+</ParamField>
+
+<CodeGroup>
+
+```ts Static value
+import {createSignal} from '@motion-canvas/core';
+
+const x = createSignal(0);
+
+x();       // 0 — read
+x(100);    // write
+x();       // 100
+```
+
+```ts Reactive factory
+const base = createSignal(10);
+const doubled = createSignal(() => base() * 2);
+
+doubled();  // 20
+base(5);
+doubled();  // 10 — updates automatically
+```
+
+```ts Tween
+yield* x(500, 1.5);  // animate to 500 over 1.5s
+```
+
+</CodeGroup>
+
+---
+
+### `createComputed`
+
+Create a read-only **computed signal** whose value is derived from other signals. Unlike a reactive `createSignal`, the value cannot be set directly.
+
+```ts
+function createComputed<TValue>(
+  factory: (...args: any[]) => TValue,
+  owner?: any,
+): Computed<TValue>
+```
+
+<ParamField path="factory" type="() => TValue" required>
+  A function that computes the value. Any signals accessed inside are tracked as dependencies.
+</ParamField>
+<ParamField path="owner" type="any">
+  Optional owner for context.
+</ParamField>
+
+```ts
+import {createSignal, createComputed} from '@motion-canvas/core';
+
+const width = createSignal(200);
+const height = createSignal(100);
+const area = createComputed(() => width() * height());
+
+area();    // 20000
+width(400);
+area();    // 40000
+```
+
+---
+
+## Side effects
+
+### `createEffect`
+
+Run a callback immediately whenever any of its signal dependencies change.
+
+```ts
+function createEffect(callback: () => void): () => void
+```
+
+<ParamField path="callback" type="() => void" required>
+  Called immediately on creation and again whenever a dependency changes.
+</ParamField>
+
+Returns a **dispose** function. Call it to stop the effect.
+
+```ts
+import {createSignal, createEffect} from '@motion-canvas/core';
+
+const opacity = createSignal(0);
+
+const dispose = createEffect(() => {
+  console.log('opacity changed to', opacity());
+});
+
+opacity(0.5); // logs: "opacity changed to 0.5"
+dispose();    // stop listening
+```
+
+---
+
+### `createDeferredEffect`
+
+Like `createEffect`, but the callback runs at the **end of each frame** rather than immediately when dependencies change. Use this when you need to batch updates or avoid redundant work within a single frame.
+
+```ts
+function createDeferredEffect(callback: () => void): () => void
+```
+
+<ParamField path="callback" type="() => void" required>
+  Called once per frame if any of its dependencies changed during that frame.
+</ParamField>
+
+Returns a **dispose** function.
+
+```ts
+import {createSignal, createDeferredEffect} from '@motion-canvas/core';
+
+const scale = createSignal(1);
+
+const dispose = createDeferredEffect(() => {
+  // runs at end of frame, not inline
+  updateTransform(scale());
+});
+```
+
+---
+
+## Signal chaining
+
+When you call a signal with a value and a duration, it returns a `SignalGenerator` that supports fluent chaining:
+
+```ts
+type SignalGenerator<TSetterValue, TValue> = ThreadGenerator & {
+  to(value, time, timingFn?, interpolationFn?): SignalGenerator;
+  back(time, timingFn?, interpolationFn?): SignalGenerator;
+  wait(duration: number): SignalGenerator;
+  run(task: ThreadGenerator): SignalGenerator;
+  do(callback: () => void): SignalGenerator;
+};
+```
+
+```ts
+// Animate from current value → 100 → back → wait 0.5s → 200
+yield* rect.x(100, 1)
+  .back(0.5)
+  .wait(0.5)
+  .to(200, 1);
+```

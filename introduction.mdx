@@ -1,0 +1,112 @@
+---
+title: "Introduction"
+description: "Motion Canvas is a TypeScript framework for creating programmatic animations with a real-time editor."
+---
+
+Motion Canvas lets you create precise, informative animations entirely in code. You describe your animation using TypeScript generator functions — composing scenes, tweening properties, and synchronizing timing — while the built-in editor gives you instant visual feedback.
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Scaffold a project and create your first animation in minutes
+  </Card>
+  <Card title="Core Concepts" icon="book" href="/concepts/scenes-and-hierarchy">
+    Understand scenes, signals, flow control, and tweening
+  </Card>
+  <Card title="2D Components" icon="shapes" href="/components/overview">
+    Browse the full library of built-in shapes, text, media, and curves
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/core/flow">
+    Explore every function, class, and type in the public API
+  </Card>
+</CardGroup>
+
+## What is Motion Canvas?
+
+Motion Canvas is two things working together:
+
+- **A TypeScript library** that uses JavaScript generator functions to describe animations. You declare what happens and when — the runtime handles frame-by-frame rendering.
+- **A browser-based editor** that provides a real-time preview of your animation as you code, with hot module reloading so changes appear instantly.
+
+It is purpose-built for creating **informative vector animations** — the kind used in technical explainer videos, presentations, and educational content. It is not a video editor replacement.
+
+## How it works
+
+Animations in Motion Canvas are made up of **scenes**. Each scene is a generator function that yields animation instructions to the runtime:
+
+```tsx quickstart example
+import {makeScene2D, Circle} from '@motion-canvas/2d';
+import {all, createRef} from '@motion-canvas/core';
+
+export default makeScene2D(function* (view) {
+  const circle = createRef<Circle>();
+
+  view.add(
+    <Circle ref={circle} x={-300} width={140} height={140} fill="#e13238" />,
+  );
+
+  yield* all(
+    circle().position.x(300, 1).to(-300, 1),
+    circle().fill('#e6a700', 1).to('#e13238', 1),
+  );
+});
+```
+
+The `yield*` statement pauses the generator and plays out the animation — then continues. This makes it easy to sequence, parallelize, and compose animations in plain TypeScript.
+
+## Key features
+
+<CardGroup cols={2}>
+  <Card title="Generator-based animation" icon="bolt">
+    Use `yield*` to sequence and parallelize animations. No timelines, no keyframe editors — just code.
+  </Card>
+  <Card title="Reactive signals" icon="signal">
+    Properties are reactive signals. Animate any value with `.to()`, compute derived values lazily, and let the scene update automatically.
+  </Card>
+  <Card title="Rich component library" icon="layer-group">
+    Shapes, text, curves, code blocks, LaTeX, SVG, images, and video — all composable with a JSX-like syntax.
+  </Card>
+  <Card title="Real-time editor" icon="display">
+    Preview your animation live as you code. Scrub the timeline, inspect properties, and edit time events visually.
+  </Card>
+  <Card title="Plugin system" icon="plug">
+    Extend the runtime, editor, and build pipeline. The FFmpeg plugin renders directly to video.
+  </Card>
+  <Card title="Presentation mode" icon="presentation-screen">
+    Turn any animation into an interactive slide deck using `beginSlide()`.
+  </Card>
+</CardGroup>
+
+## Getting started
+
+<Steps>
+  <Step title="Scaffold a new project">
+    Run the create command and follow the prompts:
+    ```bash
+    npm init @motion-canvas@latest
+    ```
+  </Step>
+  <Step title="Install dependencies and start the editor">
+    ```bash
+    cd <your-project>
+    npm install
+    npm start
+    ```
+    Open [http://localhost:9000](http://localhost:9000) to see the editor.
+  </Step>
+  <Step title="Write your first animation">
+    Edit `src/scenes/example.tsx` and watch the preview update live.
+    See the [Quickstart guide](/quickstart) for a full walkthrough.
+  </Step>
+</Steps>
+
+## Packages
+
+Motion Canvas is a monorepo. The packages you'll use day-to-day are:
+
+| Package | Description |
+|---|---|
+| `@motion-canvas/core` | Signals, flow control, tweening, transitions, scenes, and the project runtime |
+| `@motion-canvas/2d` | The 2D renderer — all built-in components, layouts, and the `makeScene2D` function |
+| `@motion-canvas/vite-plugin` | Vite integration for the development server and editor |
+| `@motion-canvas/player` | A custom element for embedding animations in a web page |
+| `@motion-canvas/ffmpeg` | Optional plugin for rendering animations directly to video |
